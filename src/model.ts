@@ -2,6 +2,7 @@ export const COLS = 13;
 export const ROWS = 13;
 export const TILE = 32;
 export const HZ = 20;
+export const STAR_SHIELD_TICKS = 3 * HZ;
 export const MAX_TANK_LEVEL = 3;
 export const MAX_RAPID_TICKS = 120;
 export const MAX_PICKUP_TICKS = 24;
@@ -33,6 +34,7 @@ export interface Tank {
   lastFireSeq: number;
   respawnTicks?: number;
   shieldTicks?: number;
+  starShieldTicks?: number;
   level?: number;
   armor?: boolean;
   rapidTicks?: number;

@@ -3,6 +3,7 @@ import type { Input, Mode, State, Tank } from "./model.js";
 import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
 import { advanceCombat, fire } from "./combat.js";
+import { defenseLoss } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { PICKUP_REACH, advancePickups, playerCooldown } from "./pickups.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
@@ -124,7 +125,7 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
   if (versus) {
     resolveVersus(next);
     if (next.phase === "playing") respawnReadyPlayers(next);
-  } else if (!next.baseAlive || next.players.every(player => player.lives === 0)) next.phase = "lost";
+  } else if (defenseLoss(next)) next.phase = "lost";
   else if (next.enemies.length === 0 && next.remaining === 0) next.phase = "won";
   return next;
 }

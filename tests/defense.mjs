@@ -1,10 +1,78 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { center } from "../.local/tests/arena.js";
-import { HZ } from "../.local/tests/model.js";
+import { defenseLives, defenseLoss } from "../.local/tests/defense.js";
+import { HZ, ROWS, TILE } from "../.local/tests/model.js";
 import { createState, step } from "../.local/tests/simulation.js";
 import { intent, shotAt, wait } from "./fixtures.js";
 import { playThrough } from "./playthrough.js";
+
+function depotShot(owner = "e1") {
+  return { owner, x: center(6), y: ROWS * TILE - 2, dir: "down" };
+}
+
+test("a destroyed depot ends each defense mode with lives still available", () => {
+  for (const mode of ["solo", "coop", "coop4"]) {
+    const state = createState(mode);
+    assert.equal(defenseLoss(state), null, mode);
+    assert.equal(defenseLives(state), state.players.length * 3, mode);
+    const loss = step({ ...state, bullets: [depotShot()] }, {});
+    assert.deepEqual([loss.phase, loss.baseAlive, defenseLoss(loss)], ["lost", false, "base"], mode);
+    assert.equal(defenseLives(loss), defenseLives(state), mode);
+  }
+});
+
+test("solo can lose at 0600 with five foes left and the depot secure", () => {
+  const state = createState("solo");
+  state.score = 600;
+  state.remaining = 3;
+  const [amber] = state.players;
+  amber.lives = 1;
+  const loss = step({ ...state, bullets: [shotAt(amber, "e1")] }, {});
+  assert.deepEqual([loss.phase, loss.baseAlive, defenseLoss(loss)], ["lost", true, "lives"]);
+  assert.deepEqual([loss.score, loss.enemies.length + loss.remaining, amber.lives, defenseLives(loss)], [600, 5, 1, 0]);
+  assert.equal(step(loss, { p1: intent(1, "up", true) }), loss);
+});
+
+test("co-op keeps playing with one teammate's last life available", () => {
+  for (const mode of ["coop", "coop4"]) {
+    const state = createState(mode);
+    const [amber, cyan, ...otherPlayers] = state.players;
+    amber.lives = 1;
+    cyan.lives = 1;
+    for (const player of otherPlayers) player.lives = 0;
+    const surviving = step({ ...state, bullets: [shotAt(amber, "e1")] }, {});
+    assert.equal(surviving.players[0].lives, 0, mode);
+    assert.deepEqual([surviving.phase, defenseLives(surviving), defenseLoss(surviving)], ["playing", 1, null], mode);
+    const loss = step({ ...surviving, bullets: [shotAt(cyan, "e1")] }, {});
+    assert.deepEqual([loss.phase, loss.baseAlive, defenseLives(loss), defenseLoss(loss)],
+      ["lost", true, 0, "lives"], mode);
+  }
+});
+
+test("losing the depot and the last life together takes precedence over the final kill", () => {
+  const state = createState("solo");
+  const [amber] = state.players;
+  const [enemy] = state.enemies;
+  amber.lives = 1;
+  state.enemies = [enemy];
+  state.remaining = 0;
+  const finalShot = shotAt(enemy, "p1");
+  const win = step({ ...state, bullets: [finalShot] }, {});
+  assert.deepEqual([win.phase, win.score, defenseLoss(win)], ["won", 100, null]);
+  const loss = step({ ...state, bullets: [finalShot, depotShot(), shotAt(amber, "e1")] }, {});
+  assert.deepEqual([loss.phase, loss.score, loss.enemies.length, defenseLoss(loss)], ["lost", 100, 0, "both"]);
+  assert.equal(step(loss, {}), loss);
+});
+
+test("a destroyed versus base still yields a team victory", () => {
+  for (const mode of ["duel", "teams"]) {
+    const state = createState(mode);
+    const result = step({ ...state, bullets: [depotShot("p2")] }, {});
+    assert.deepEqual([result.phase, result.winner, result.baseAlive, defenseLoss(result)],
+      ["won", "cyan", false, null], mode);
+  }
+});
 
 test("four-player defense retains a shared depot and separate players", () => {
   const state = createState("coop4");
