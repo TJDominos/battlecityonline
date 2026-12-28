@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { TILE } from "./model.js";
+import type { PickupKind } from "./model.js";
 
 type Ink = Phaser.GameObjects.Graphics;
 type Paint = (ink: Ink, variant: number) => void;
@@ -26,6 +27,26 @@ const SURFACES: Record<string, string> = { "#": "brick", X: "steel", "~": "water
 
 function box(ink: Ink, color: number, x: number, y: number, w: number, h: number): void {
   ink.fillStyle(color).fillRect(x, y, w, h);
+}
+
+const PICKUP_ART: Record<PickupKind, { light: number; shade: number; rows: readonly number[] }> = {
+  star: { light: 0xffe078, shade: 0xe4963e, rows: [16, 16, 56, 511, 254, 124, 124, 238, 198] },
+  armor: { light: 0xbdeff5, shade: 0x5cb8cd, rows: [124, 254, 455, 471, 471, 455, 238, 124, 56] },
+  rapid: { light: 0xf0dfaa, shade: 0xa88afa, rows: [30, 60, 120, 252, 126, 30, 60, 48, 32] },
+};
+
+export function pickupColor(kind: PickupKind): number {
+  return PICKUP_ART[kind].light;
+}
+
+export function drawPickupIcon(ink: Ink, kind: PickupKind, x: number, y: number, pixel = 2): void {
+  const { light, shade, rows } = PICKUP_ART[kind];
+  rows.forEach((mask, row) => {
+    ink.fillStyle(row < 4 ? light : shade);
+    for (let column = 0; column < 9; column++) {
+      if (mask & (256 >> column)) ink.fillRect(x + (column - 4) * pixel, y + (row - 4) * pixel, pixel, pixel);
+    }
+  });
 }
 
 function mote(seed: number): number {

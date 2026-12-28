@@ -34,7 +34,7 @@ export function joinRoom(
   onState: StateListener,
   onStatus: (status: string) => void,
   mode: RoomMode = "coop",
-): { send(input: Input): void; close(): void } {
+): { send(input: Input, immediate?: boolean): void; close(): void } {
   const session = new AbortController();
   const local = import.meta.env.DEV
     && Boolean(document.querySelector('meta[name="ironwood-local-room"]'));
@@ -77,9 +77,9 @@ export function joinRoom(
   });
 
   return {
-    send(input) {
+    send(input, immediate = false) {
       if (received && room?.status === "connected" && !session.signal.aborted) {
-        room.sendLatestSocketInput({ ...input });
+        room.sendLatestSocketInput({ ...input }, { force: immediate });
       }
     },
     close() {

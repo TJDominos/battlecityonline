@@ -2,42 +2,34 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
 import { createServer, preview } from "vite";
-const AMBER = [249, 216, 119];
-const CYAN = [162, 228, 222];
+import {
+  AMBER, CYAN, checkNativeSlider, checkPickupArt, checkRoomTransitions, checkShortTap, checkTouchInput,
+  colorCenter as tankPosition,
+} from "./feedback.mjs";
+
 const desktop = { width: 1366, height: 768 };
 const laptop = { width: 1280, height: 720 };
 const mobile = { width: 390, height: 844 };
-
-async function tankPosition(page, color) {
-  return page.locator("#arena canvas").evaluate((canvas, palette) => {
-    const context = canvas.getContext("2d");
-    const width = canvas.width;
-    const { data } = context.getImageData(0, 0, width, canvas.height);
-    let sumX = 0;
-    let sumY = 0;
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] !== palette[0] || data[i + 1] !== palette[1] || data[i + 2] !== palette[2]) continue;
-      sumX += (i / 4) % width;
-      sumY += Math.floor(i / 4 / width);
-      count++;
-    }
-    return count ? { x: sumX / count, y: sumY / count } : null;
-  }, color);
-}
+const landscape = { width: 844, height: 390 };
+const tablets = [{ width: 768, height: 1024 }, { width: 1024, height: 768 }];
 
 async function checkLayout(page, viewport) {
   const bounds = await page.locator("#arena").boundingBox();
-  assert.ok(bounds && bounds.width >= 320 && Math.abs(bounds.width - bounds.height) < 2);
-  const hud = await page.locator(".hud").boundingBox();
-  assert.ok(hud && hud.y + hud.height <= viewport.height - 8, "Battlefield and HUD fit vertically");
+  const minimumWidth = viewport.height < 450 ? 190 : 320;
+  assert.ok(bounds && bounds.width >= minimumWidth && Math.abs(bounds.width - bounds.height) < 2,
+    "Battlefield is square and usable at " + JSON.stringify({ viewport, bounds }));
+  for (const element of await page.locator(".hud, #loadout, .touch button").all()) {
+    const box = await element.boundingBox();
+    if (box) assert.ok(box.x >= 0 && box.x + box.width <= viewport.width
+      && box.y >= 0 && box.y + box.height <= viewport.height - 5, "HUD or control cutoff: " + JSON.stringify({ box, viewport }));
+  }
   const dimensions = await page.locator("main").evaluate(() => ({
     width: document.documentElement.clientWidth,
     content: document.documentElement.scrollWidth,
     height: document.body.scrollHeight,
   }));
   assert.ok(dimensions.content <= dimensions.width, "No horizontal overflow");
-  assert.ok(dimensions.height <= viewport.height, "In-play screen fits vertically");
+  assert.ok(dimensions.height <= viewport.height, "In-play screen fits vertically: " + JSON.stringify(dimensions));
 }
 
 async function moveUp(page, key, color) {
@@ -59,11 +51,16 @@ async function checkDesktop(page) {
   await expect(page.locator("#solo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toHaveAttribute("data-mode", "solo");
+  await expect(page.locator("#loadout")).toContainText("Amber Lv 1");
+  await checkShortTap(page);
+  await checkNativeSlider(page);
   await moveUp(page, "KeyW", AMBER);
   assert.equal(await tankPosition(page, CYAN), null);
   await page.locator("#menu").click();
   await page.locator("#coop").click();
   await expect(page.locator("main")).toHaveAttribute("data-mode", "coop");
+  await expect(page.locator("#loadout")).toContainText("Cyan Lv 1");
+  await checkLayout(page, desktop);
   const amberBefore = await tankPosition(page, AMBER);
   await moveUp(page, "ArrowUp", CYAN);
   const amberAfter = await tankPosition(page, AMBER);
@@ -79,35 +76,38 @@ async function checkDesktop(page) {
   await expect(page.locator("#room")).toBeVisible();
 }
 
-async function holdTouch(page, button, verify) {
-  const bounds = await button.boundingBox();
-  assert.ok(bounds, "Touch control is rendered");
-  const client = await page.context().newCDPSession(page);
-  const point = { x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
-  await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [point] });
-  try {
-    await verify();
-  } finally {
-    await client.send("Input.dispatchTouchEvent", { type: "touchCancel", touchPoints: [] });
-    await client.detach();
+async function checkMobile(page, viewport) {
+  await checkLayout(page, viewport);
+  await page.locator("#solo").tap();
+  await expect(page.getByRole("button", { name: "Move up" })).toBeVisible();
+  await checkLayout(page, viewport);
+  if (viewport === mobile) {
+    await checkTouchInput(page);
+    await page.screenshot({ path: ".local/ironwood-mobile.png" });
   }
+  await page.locator("#menu").tap();
+  await page.locator("#coop").tap();
+  await expect(page.locator("#touch-controls .touch-pad:visible")).toHaveCount(2);
+  await expect(page.locator("#touch-help")).toContainText("Amber above, Cyan below.");
+  await checkLayout(page, viewport);
+  await page.screenshot({ path: ".local/ironwood-touch-" + viewport.width + "x" + viewport.height + ".png" });
+  if (viewport === mobile) await checkCanvasResize(page);
 }
 
-async function checkMobile(page) {
-  await checkLayout(page, mobile);
-  await page.locator("#solo").tap();
-  const up = page.getByRole("button", { name: "Move up" });
-  await expect(up).toBeVisible();
-  const before = await tankPosition(page, AMBER);
-  assert.ok(before, "Tank sprite is present");
-  await holdTouch(page, up, async () => {
-    await expect.poll(async () => (await tankPosition(page, AMBER))?.y ?? Infinity).toBeLessThan(before.y - 4);
-  });
-  await expect(up).not.toHaveAttribute("data-held", "true");
-  await checkLayout(page, mobile);
-  const touch = await page.locator("#touch-controls").boundingBox();
-  assert.ok(touch && touch.y + touch.height <= mobile.height - 8);
-  await page.screenshot({ path: ".local/ironwood-mobile.png", fullPage: true });
+async function checkCanvasResize(page) {
+  const client = await page.context().newCDPSession(page);
+  try {
+    await page.setViewportSize(landscape);
+    await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 8, left: 28, right: 24, bottom: 12 } });
+    await checkLayout(page, landscape);
+    const layout = await page.locator("main").evaluate(main => ({
+      left: main.getBoundingClientRect().left, bottom: Number.parseFloat(getComputedStyle(main).paddingBottom),
+    }));
+    assert.ok(layout.left >= 28 && layout.bottom >= 12, "Landscape safe-area insets are applied");
+    await page.screenshot({ path: ".local/ironwood-resize-landscape.png" });
+  } finally {
+    await client.detach();
+  }
 }
 
 async function checkPage(browser, origin, viewport, hasTouch, verify) {
@@ -130,25 +130,36 @@ function joinFixture(onState, onStatus, mode) {
   const seat = mode === "duel" ? "p2" : "p4";
   const row = ".".repeat(13);
   const tiles = Array(13).fill(row);
+  tiles[6] = "....*.*.*....";
   tiles[0] = pvp ? "......C......" : row;
   tiles[12] = "......B......";
   const players = ["p1", "p2", "p3", "p4"].slice(0, mode === "duel" ? 2 : 4)
     .map((id, index) => ({
       id, x: 48 + index * 48, y: index % 2 && pvp ? 48 : 368, dir: "up",
-      lives: pvp ? 1 : 3, lastSeq: 0, lastFireSeq: 0,
+      lives: pvp ? 1 : 3, cooldown: 0, lastSeq: 0, lastFireSeq: 0,
+      level: id === seat ? 2 : 1, armor: id === seat, shieldTicks: id === seat ? 20 : 0,
+      rapidTicks: id === seat ? 120 : 0, pickupKind: "star", pickupTicks: id === seat ? 18 : 0,
     }));
   const state = {
-    mode, tick: 0, phase: "playing", tiles, players, enemies: [], bullets: [], effects: [],
+    mode, tick: 0, seed: 1, phase: "playing", tiles, players, enemies: [], bullets: [], effects: [],
+    pickups: ["star", "armor", "rapid"].map((kind, index) => ({ x: 144 + 64 * index, y: 208, kind, ttl: 120 })),
     baseAlive: true, enemyBaseAlive: pvp, score: 0, remaining: pvp ? 0 : 18,
   };
-  window.publishTestRoom = (patch = {}, down = false) => {
-    const roster = down ? players.map(tank =>
-      tank.id === seat ? { ...tank, lives: 0, respawnTicks: 20 } : tank) : players;
-    onState({ ...state, players: roster, ...patch }, seat);
+  window.testRoomInputs = [];
+  window.publishTestRoom = (patch = {}, down = false, own = {}) => {
+    const roster = players.map(tank => tank.id === seat
+      ? { ...tank, ...own, ...(down ? { lives: 0, respawnTicks: 20 } : {}) } : tank);
+    onState({ ...state, tick: state.tick++, players: roster, ...patch }, seat);
   };
   window.connectTestRoom = () => { window.publishTestRoom(); onStatus("connected"); };
+  window.ackTestRoomInput = () => window.publishTestRoom({}, false, {
+    lastSeq: window.testRoomInputs.at(-1).seq,
+  });
   onStatus("matching");
-  return { send() {}, close() {} };
+  return {
+    send(input, immediate) { window.testRoomInputs.push({ ...input, immediate }); },
+    close() {},
+  };
 }
 async function checkRoomMenu(page) {
   await checkLayout(page, mobile);
@@ -168,10 +179,12 @@ async function checkRoomMenu(page) {
   await page.evaluate(() => window.connectTestRoom());
   await expect(page.getByRole("status")).toContainText("Cyan 2");
   await expect(page.locator("#cyan-base-label")).toHaveText("Your base · Cyan");
+  await checkPickupArt(page);
+  await page.locator("#arena").focus();
+  await checkRoomTransitions(page);
+  await page.screenshot({ path: ".local/ironwood-upgrades.png" });
   await checkLayout(page, mobile);
-  await page.evaluate(() => window.publishTestRoom({}, true));
-  await expect(page.getByRole("button", { name: "Fire" })).toBeDisabled();
-  await expect(page.locator("#tank-status")).toHaveText("Respawn 1.0s");
+  await checkRespawnInput(page);
   for (const [patch, title] of [
     [{ phase: "won", winner: "cyan", baseAlive: false }, "Victory"],
     [{ phase: "won", winner: "amber", enemyBaseAlive: false }, "Defeat"],
@@ -182,6 +195,23 @@ async function checkRoomMenu(page) {
     await expect(page.locator("#mission-title")).toBeInViewport();
   }
 }
+async function checkRespawnInput(page) {
+  await page.keyboard.down("KeyD");
+  await page.keyboard.down("Space");
+  await page.evaluate(() => window.publishTestRoom({}, true));
+  const fire = page.getByRole("button", { name: "Fire" });
+  await expect(fire).toBeDisabled();
+  await expect(page.locator("#tank-status")).toHaveText("Respawn 1.0s");
+  await page.evaluate(() => window.publishTestRoom());
+  await expect(fire).toBeEnabled();
+  await expect.poll(() => page.evaluate(() => {
+    const { dir, fire, fireSeq } = window.testRoomInputs.at(-1);
+    return { dir, fire, fireSeq };
+  })).toEqual({ dir: null, fire: false, fireSeq: 0 });
+  await page.keyboard.up("Space");
+  await page.keyboard.up("KeyD");
+}
+
 async function roomPreview(browser) {
   const server = await createServer({
     cacheDir: ".local/vite-viewport",
@@ -209,9 +239,15 @@ try {
   try {
     const origin = "http://127.0.0.1:" + server.httpServer.address().port;
     await checkPage(browser, origin, desktop, false, checkDesktop);
-    await checkPage(browser, origin, laptop, false, page => checkLayout(page, laptop));
-    await checkPage(browser, origin, mobile, true, checkMobile);
-    console.log("Desktop keyboard, mobile touch and room presentation scenarios passed.");
+    await checkPage(browser, origin, laptop, false, async page => {
+      await checkLayout(page, laptop);
+      await page.locator("#coop").click();
+      await checkLayout(page, laptop);
+    });
+    for (const viewport of [mobile, landscape, ...tablets]) {
+      await checkPage(browser, origin, viewport, true, page => checkMobile(page, viewport));
+    }
+    console.log("Desktop keyboard, four touch viewports, resized safe areas and room presentation passed.");
   } finally {
     await server.close();
   }

@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { DELTA as VECTORS } from "./arena.js";
 import { groundKey, makeTextures, surfaceKey } from "./art.js";
+import { drawPickup, drawTankFeedback, MuzzleFlashes } from "./feedback.js";
 import { COLS, HZ, ROWS, TILE } from "./model.js";
 import type { Bullet, Direction, Effect, Mode, Seat, State, Tank } from "./model.js";
 
@@ -32,6 +33,7 @@ function drawBlast(ink: Phaser.GameObjects.Graphics, effect: Effect): void {
   PARTICLES.forEach(([dx, dy], i) => {
     ink.fillStyle(i % 2 ? 0xffb258 : 0xd57544, alpha);
     ink.fillRect(x + dx * spread - 1, y + dy * spread - 1, size, size);
+    ink.fillStyle(0xffde9b, alpha * .65).fillRect(x + dx * (spread + 5), y + dy * (spread + 5), 2, 2);
   });
 }
 
@@ -39,6 +41,11 @@ interface Cell {
   image: Phaser.GameObjects.Image;
   tile: string;
   variant: number;
+}
+
+interface TankSprite {
+  image: Phaser.GameObjects.Image;
+  travel: number;
 }
 
 export function startScene(read: () => State, step: () => void, seat: () => Seat | undefined): Phaser.Game {
@@ -56,7 +63,9 @@ export function startScene(read: () => State, step: () => void, seat: () => Seat
 
 class Arena extends Phaser.Scene {
   private cells: Cell[] = [];
-  private tanks = new Map<string, Phaser.GameObjects.Image>();
+  private tanks = new Map<string, TankSprite>();
+  private readonly muzzles = new MuzzleFlashes();
+  private drawnState?: State;
   private ink!: Phaser.GameObjects.Graphics;
   private elapsed = 0;
   private marks!: Phaser.GameObjects.Graphics;
@@ -98,12 +107,17 @@ class Arena extends Phaser.Scene {
       this.tick();
     }
     const state = this.read();
+    if (this.drawnState && (state.tick < this.drawnState.tick || state.mode !== this.drawnState.mode)) this.resetTanks();
+    this.drawnState = state;
+    const tanks = [...state.players, ...state.enemies];
     this.paintTerrain(state, time);
-    this.paintArmor([...state.players, ...state.enemies], state.mode, time);
+    this.paintArmor(tanks, state.mode);
     this.paintMarks(state);
     this.ink.clear();
+    this.muzzles.paint(this.ink, tanks, time);
     state.bullets.forEach(bullet => drawBullet(this.ink, bullet));
     state.effects.forEach(effect => drawBlast(this.ink, effect));
+    state.pickups.forEach(pickup => drawPickup(this.marks, pickup, time));
   }
 
   private paintTerrain(state: State, time: number): void {
@@ -119,16 +133,22 @@ class Arena extends Phaser.Scene {
     });
   }
 
-  private paintArmor(tanks: Tank[], mode: Mode, time: number): void {
+  private resetTanks(): void {
+    for (const sprite of this.tanks.values()) sprite.image.destroy();
+    this.tanks.clear();
+    this.muzzles.clear();
+  }
+
+  private paintArmor(tanks: Tank[], mode: Mode): void {
     const active = new Set<string>();
     tanks.forEach(tank => {
       if (tank.lives <= 0) return;
       active.add(tank.id);
-      this.paintTank(tank, armorColor(mode, tank.id), time);
+      this.paintTank(tank, armorColor(mode, tank.id));
     });
     for (const [id, sprite] of this.tanks) {
       if (active.has(id)) continue;
-      sprite.destroy();
+      sprite.image.destroy();
       this.tanks.delete(id);
     }
   }
@@ -136,15 +156,14 @@ class Arena extends Phaser.Scene {
   private paintMarks(state: State): void {
     this.marks.clear();
     const ownSeat = this.seat();
-    if (!ownSeat) return;
     for (const tank of state.players) {
-      const sprite = this.tanks.get(tank.id);
+      const sprite = this.tanks.get(tank.id)?.image;
       if (!sprite) continue;
       const x = Math.round(sprite.x);
       const y = Math.round(sprite.y);
       if (tank.id === ownSeat) this.drawOwnMark(x, y);
-      else if (teammate(state.mode, tank.id, ownSeat)) this.drawAllyMark(x, y);
-      if (tank.shieldTicks) this.marks.lineStyle(1, 0xd3ebe1, .72).strokeRect(x - 13, y - 13, 26, 26);
+      else if (ownSeat && teammate(state.mode, tank.id, ownSeat)) this.drawAllyMark(x, y);
+      drawTankFeedback(this.marks, tank, x, y);
     }
   }
 
@@ -161,20 +180,22 @@ class Arena extends Phaser.Scene {
     this.marks.fillStyle(0x9cbb9d).fillRect(x - 3, bottom, 6, 2);
   }
 
-  private paintTank(tank: Tank, color: string, time: number): void {
+  private paintTank(tank: Tank, color: string): void {
     const sprite = this.tanks.get(tank.id);
     if (!sprite) {
       const next = this.add.image(tank.x, tank.y, color + "0").setDepth(2).setAngle(ROTATION[tank.dir]);
-      this.tanks.set(tank.id, next);
+      this.tanks.set(tank.id, { image: next, travel: 0 });
       return;
     }
-    const distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, tank.x, tank.y);
-    const fraction = distance < TILE ? .48 : 1;
-    const x = distance < 1 ? tank.x : Phaser.Math.Linear(sprite.x, tank.x, fraction);
-    const y = distance < 1 ? tank.y : Phaser.Math.Linear(sprite.y, tank.y, fraction);
-    const texture = color + (distance >= 1 ? Math.floor(time / 94) % 2 : 0);
-    sprite.setPosition(x, y).setAngle(ROTATION[tank.dir]);
-    if (sprite.texture.key !== texture) sprite.setTexture(texture);
+    const { image } = sprite;
+    const distance = Phaser.Math.Distance.Between(image.x, image.y, tank.x, tank.y);
+    const fraction = distance < 1 || distance >= TILE ? 1 : .65;
+    const x = Phaser.Math.Linear(image.x, tank.x, fraction);
+    const y = Phaser.Math.Linear(image.y, tank.y, fraction);
+    sprite.travel = distance >= TILE ? 0 : (sprite.travel + distance * fraction) % 10;
+    const texture = color + Math.floor(sprite.travel / 5);
+    image.setPosition(x, y).setAngle(ROTATION[tank.dir]);
+    if (image.texture.key !== texture) image.setTexture(texture);
   }
 }
 

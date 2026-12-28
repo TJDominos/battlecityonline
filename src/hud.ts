@@ -1,5 +1,5 @@
 import { HZ } from "./model.js";
-import type { Mode, RoomMode, Seat, State } from "./model.js";
+import type { Mode, RoomMode, Seat, State, Tank } from "./model.js";
 import { isVersus, seatsFor, teamFor } from "./modes.js";
 
 export const ROOM_TITLES: Record<RoomMode, string> = {
@@ -104,12 +104,45 @@ function tankStatus(state: State, seat?: Seat): string {
   return tank.shieldTicks ? "Shielded" : "Ready";
 }
 
-export function renderHud(state: State, mode: Mode, seat?: Seat): void {
+function loadoutText(tank: Tank, name: string): string {
+  const traits = [name + " Lv " + (tank.level ?? 1), tank.armor ? "Armor ready" : "Armor off"];
+  if (tank.shieldTicks) traits.push("Shielded");
+  if (tank.rapidTicks) traits.push("Rapid " + (tank.rapidTicks / HZ).toFixed(1) + "s");
+  return traits.join(" · ");
+}
+
+function renderLoadout(state: State, mode: Mode, active: boolean, localCoop: boolean, seat?: Seat): void {
+  const id = seat ?? "p1";
+  const primary = state.players.find(tank => tank.id === id);
+  const secondary = localCoop ? state.players.find(tank => tank.id === "p2") : undefined;
+  const loadout = element("loadout");
+  loadout.hidden = !active || state.phase !== "playing" || !primary;
+  const secondaryLine = element("loadout-secondary");
+  secondaryLine.hidden = !secondary;
+  if (loadout.hidden || !primary) return;
+  const name = seatName(mode, id);
+  const primaryLine = element("loadout-primary");
+  primaryLine.dataset.color = name.split(" ")[0].toLowerCase();
+  text(primaryLine, loadoutText(primary, name));
+  if (secondary) text(secondaryLine, loadoutText(secondary, "Cyan"));
+}
+
+export function renderHelp(localCoop: boolean, active: boolean): void {
+  element("keyboard-help").hidden = !active;
+  element("touch-help").hidden = !active;
+  element("upgrade-help").hidden = !active;
+  setText("first-keys", localCoop ? "Amber" : "Move");
+  setText("second-keys", localCoop ? "Cyan" : "or");
+  setText("touch-help", localCoop ? "Amber above, Cyan below. Hold to move and fire." : "Hold arrows to move and Fire to shoot.");
+}
+
+export function renderHud(state: State, mode: Mode, seat?: Seat, active = false, localCoop = false): void {
+  renderLoadout(state, mode, active, localCoop, seat);
   const versus = isVersus(mode);
   const squad = mode === "coop4";
   const visibility = {
     "score-card": !versus, "enemies-card": !versus,
-    "p1-card": !versus && !squad, "p2-card": !versus && !squad, "team-lives-card": squad,
+    "p1-card": !versus && !squad, "p2-card": !versus && !squad && mode !== "solo", "team-lives-card": squad,
     "amber-base-card": versus, "cyan-base-card": versus, "tank-card": versus,
   };
   for (const [id, shown] of Object.entries(visibility)) element(id).hidden = !shown;

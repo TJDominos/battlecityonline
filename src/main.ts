@@ -1,8 +1,8 @@
 import { drawWordmark } from "./art.js";
 import { Controls } from "./controls.js";
-import { element, renderBriefing, renderHud, roomStatusText, seatName, text } from "./hud.js";
-import type { Mode, RoomMode, Seat, State } from "./model.js";
-import { isRoomMode, isVersus, ROOM_MODES } from "./modes.js";
+import { element, renderBriefing, renderHelp, renderHud, roomStatusText, seatName, text } from "./hud.js";
+import type { Input, Mode, RoomMode, Seat, State } from "./model.js";
+import { isRoomMode, ROOM_MODES } from "./modes.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
 import { createState, step } from "./simulation.js";
@@ -28,7 +28,8 @@ const status = element("room-status");
 
 let state = createState("coop");
 let run: Run = { kind: "menu" };
-const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput());
+let lastRoomInput: Input | undefined;
+const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput(true));
 
 function roomModes(): readonly RoomMode[] {
   if (import.meta.env.DEV && document.querySelector('meta[name="ironwood-local-room"]')) return ROOM_MODES;
@@ -40,16 +41,20 @@ function activeRoom(value: Run): value is RoomRun & { seat: Seat } {
   return value.kind === "room" && value.status === "connected" && value.seat !== undefined;
 }
 
-function sendRoomInput(): void {
-  if (!activeRoom(run) || state.phase !== "playing") return;
-  const seat = run.seat;
-  if (isVersus(run.mode) && state.players.find(player => player.id === seat)?.lives === 0) return;
-  run.link?.send(controls.p1.sample());
+function sendRoomInput(immediate = false): void {
+  if (!activeRoom(run) || !run.link || state.phase !== "playing" || controls.p1.dead) return;
+  const input = controls.p1.sample(true);
+  const changed = input.dir !== lastRoomInput?.dir || input.fire !== lastRoomInput?.fire
+    || input.fireSeq !== lastRoomInput?.fireSeq;
+  if (immediate && !changed) return;
+  lastRoomInput = input;
+  run.link.send(input, immediate);
 }
 
 function renderStats(): void {
   const mode = run.kind === "menu" ? state.mode : run.mode;
-  renderHud(state, mode, run.kind === "room" ? run.seat : undefined);
+  renderHud(state, mode, run.kind === "room" ? run.seat : undefined,
+    run.kind === "local" || activeRoom(run), run.kind === "local" && run.mode === "coop");
   cabinet.dataset.phase = state.phase;
 }
 
@@ -76,11 +81,13 @@ function renderMenu(): void {
   const label = room?.seat ? seatName(room.mode, room.seat) : undefined;
   controls.show(stopped || waiting || run.kind === "menu" ? "off" : run.kind === "local" ? run.mode : "solo", label);
   renderBriefing(state, room?.mode, room?.seat);
+  renderHelp(run.kind === "local" && run.mode === "coop", run.kind !== "menu" && !stopped && !waiting);
 }
 
 function showState(next: State): void {
   const phaseChanged = state.phase !== next.phase;
   state = next;
+  if (run.kind === "local") controls.sync(state.players[0], state.players[1]);
   renderStats();
   if (phaseChanged) renderMenu();
 }
@@ -90,7 +97,10 @@ function enter(next: Run): void {
   run = next;
   if (previous.kind === "room") previous.link?.close();
   controls.reset();
-  state = createState(next.kind === "menu" ? "coop" : next.mode);
+  lastRoomInput = undefined;
+  const seed = next.kind === "local" ? crypto.getRandomValues(new Uint32Array(1))[0] : 1;
+  state = createState(next.kind === "menu" ? "coop" : next.mode, seed);
+  if (next.kind === "local") controls.sync(state.players[0], state.players[1]);
   renderStats();
   renderMenu();
   if (next.kind === "menu") element<HTMLButtonElement>("solo").focus({ preventScroll: true });
@@ -104,14 +114,15 @@ function join(mode: RoomMode): void {
     if (run !== room) return;
     const changedSeat = room.seat !== seat;
     room.seat = seat;
-    const ownTank = next.players.find(tank => tank.id === seat);
-    controls.p1.align(ownTank);
-    controls.suspend(isVersus(mode) && ownTank?.lives === 0, ownTank?.lastFireSeq);
+    controls.sync(next.players.find(tank => tank.id === seat));
     showState(next);
     if (changedSeat) renderMenu();
+    sendRoomInput(true);
   }, message => {
     if (run !== room || room.status === message) return;
     room.status = message;
+    lastRoomInput = undefined;
+    renderStats();
     renderMenu();
   }, mode);
 }
