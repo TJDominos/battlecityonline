@@ -83,13 +83,18 @@ def write_manifest(manifest, output):
         temporary.unlink(missing_ok=True)
 
 
-def run(source, worktree):
+def local_output(worktree, name, *inputs):
     destination = worktree / ".local"
     if destination.is_symlink():
         raise ValueError("the workspace .local directory must not be a symbolic link")
-    output = destination / MANIFEST
-    if output.is_symlink() or source.resolve() == output:
+    output = destination / name
+    if output.is_symlink() or any(source.resolve() == output.resolve() for source in inputs):
         raise ValueError("the input and local output must be separate files")
+    return output
+
+
+def run(source, worktree):
+    output = local_output(worktree, MANIFEST, source)
     stages = read_source(source)
     write_manifest({"version": VERSION, "stages": stages}, output)
     return len(stages)

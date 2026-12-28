@@ -58,6 +58,35 @@ input leaves the previous output intact. The reader preserves the
 characters as written. The game checks terrain and campaign rules when
 registering the manifest.
 
+### Convert a different terrain alphabet
+
+Use the same text and ZIP structure for 35 stages you authored in another
+terrain alphabet. Create a UTF-8 JSON object that maps each source
+character to one Ironwood terrain character from the table above. This
+example maps `g` to open ground and `d` to the depot.
+
+```json
+{"g":".","r":"#","i":"X","w":"~","f":"*","d":"B"}
+```
+
+```sh
+python3 -B scripts/convert-stages.py /path/to/authored-stages.zip \
+  --legend /path/to/legend.json
+```
+
+Import `.local/converted-stages.json` as the local campaign. The converter
+checks all 35 layouts before writing the Git-ignored file. An unmapped
+character, duplicate translated layout, or invalid depot, spawn, or
+route leaves the previous file intact. Diagnostics identify the affected
+stage. Coordinates, where shown, start at 1. The converter preserves the
+header as text and uses it for no gameplay rules.
+
+If multiple source characters map to the same terrain, their distinction
+is lost. Keep the original files for editing. The legend describes
+terrain only. Source-specific spawn instructions, enemy sequences, and
+other rules have no mapping. This format requires you to supply the
+meaning of each source terrain character explicitly.
+
 ## Register the local campaign
 
 The in-game stage registry accepts the parsed JSON through
@@ -72,5 +101,5 @@ registry works entirely in memory. The built-in campaign is also
 available under `ironwood-v1`.
 
 ```sh
-python3 -B -m unittest discover -s tests -p stage_reader_test.py
+python3 -B -m unittest discover -s tests -p '*_test.py'
 ```
