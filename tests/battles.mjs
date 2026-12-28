@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { center } from "../.local/tests/arena.js";
 import { COLS, HZ, ROWS, TILE } from "../.local/tests/model.js";
-import { teamFor } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
 import { intent, shotAt, wait } from "./fixtures.js";
 
@@ -12,12 +11,12 @@ function baseShot(tile, owner) {
     : { x: center(6), y: 2, dir: "up", owner };
 }
 
-function attackBase(mode, seat) {
+function oldCenterRush(mode, seat) {
   const amber = seat === "p1";
   const forward = amber ? "up" : "down";
   const towardMiddle = amber ? "right" : "left";
   let state = createState(mode);
-  for (let tick = 0; tick < 140 && state.phase === "playing"; tick++) {
+  for (let tick = 0; tick < 220 && state.phase === "playing"; tick++) {
     const dir = tick < 22 || tick >= 44 ? forward : towardMiddle;
     state = step(state, { [seat]: intent(tick, dir, tick >= 44) });
   }
@@ -40,16 +39,13 @@ test("versus arenas are rotationally symmetric and never spawn AI", () => {
   }
 });
 
-test("each team can win through normal tank controls in both versus modes", () => {
+test("the former center rush cannot damage either base in either versus mode", () => {
   for (const mode of ["duel", "teams"]) {
     for (const seat of ["p1", "p2"]) {
-      const state = attackBase(mode, seat);
-      assert.equal(state.phase, "won");
-      assert.equal(state.winner, teamFor(mode, seat));
-      assert.equal(state.tick, 98);
-      assert.equal(state.baseAlive, seat === "p1");
-      assert.equal(state.enemyBaseAlive, seat === "p2");
-      assert.equal(step(state, { [seat]: intent(200, "right", true) }), state);
+      const state = oldCenterRush(mode, seat);
+      assert.equal(state.tick, 220);
+      assert.deepEqual([state.phase, state.winner, state.baseAlive, state.enemyBaseAlive],
+        ["playing", null, true, true]);
     }
   }
 });

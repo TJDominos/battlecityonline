@@ -5,14 +5,14 @@ import { seatsFor, teamFor } from "./modes.js";
 
 // The south half is a 180-degree rotation of the north half.
 const NORTH = [
-  "......C......",
-  "...#..#..#...",
-  "..X........X.",
-  ".....#.#.....",
-  ".~~.X...X....",
-  "...#..#..#...",
+  "X..#.#C#.#..X",
+  ".X....#....X.",
+  "..*..XXX..*..",
+  ".X#.......#X.",
+  ".~..X...X..~.",
+  "..#...X...#..",
 ];
-const CENTRE = "..*..X.X..*..";
+const CENTRE = ".X...*.*...X.";
 const RESPAWN_TICKS = HZ * 2;
 const SHIELD_TICKS = HZ;
 const SOUTH_ROW = ROWS - 1;
