@@ -3,6 +3,8 @@ import type { Input, Mode, State, Tank } from "./model.js";
 import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, center, makeTank, moveTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
 import { advanceCombat, fire } from "./combat.js";
+import { isVersus, seatsFor } from "./modes.js";
+import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
 
 const PLAYER_SPEED = 3;
 const PLAYER_COOLDOWN = 9;
@@ -12,23 +14,26 @@ function newPlayer(id: string, column: number): Tank {
 }
 
 export function createState(mode: Mode): State {
-  const coop = mode === "coop";
-  const enemies = (coop ? ENEMY_COLUMNS : [ENEMY_COLUMNS[0], ENEMY_COLUMNS[2]])
-    .map((column, index) => makeTank(`e${index + 1}`, center(column), center(0), "down", 1, 20));
-  return {
+  const versus = isVersus(mode);
+  const state: State = {
     tick: 0,
     mode,
     phase: "playing",
     score: 0,
-    tiles: [...MAP],
-    players: coop ? [newPlayer("p1", PLAYER_COLUMNS[0]), newPlayer("p2", PLAYER_COLUMNS[1])]
-      : [newPlayer("p1", PLAYER_COLUMNS[0])],
-    enemies,
+    tiles: [...(versus ? VERSUS_MAP : MAP)],
+    players: versus ? createVersusPlayers(mode)
+      : seatsFor(mode).map((seat, index) => newPlayer(seat, PLAYER_COLUMNS[index])),
+    enemies: [],
     bullets: [],
     effects: [],
     baseAlive: true,
-    remaining: coop ? 13 : 9,
+    remaining: 0,
   };
+  if (versus) return { ...state, enemyBaseAlive: true, winner: null };
+  const columns = mode === "solo" ? [ENEMY_COLUMNS[0], ENEMY_COLUMNS[2]] : ENEMY_COLUMNS;
+  state.enemies = columns.map((column, index) => makeTank(`e${index + 1}`, center(column), center(0), "down", 1, 20));
+  state.remaining = mode === "coop4" ? 21 : mode === "coop" ? 13 : 9;
+  return state;
 }
 
 function advancePlayer(state: State, player: Tank, input?: Input): void {
@@ -42,7 +47,10 @@ function advancePlayer(state: State, player: Tank, input?: Input): void {
 }
 
 function nextTank(tank: Tank): Tank {
-  return { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
+  const next = { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
+  if (tank.respawnTicks !== undefined) next.respawnTicks = Math.max(0, tank.respawnTicks - 1);
+  if (tank.shieldTicks !== undefined) next.shieldTicks = Math.max(0, tank.shieldTicks - 1);
+  return next;
 }
 
 export function step(state: State, inputs: Readonly<Record<string, Input>>): State {
@@ -57,9 +65,13 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
     effects: state.effects.filter(effect => effect.ttl > 1).map(effect => ({ ...effect, ttl: effect.ttl - 1 })),
   };
   for (const player of next.players) advancePlayer(next, player, inputs[player.id]);
-  advanceEnemies(next);
+  const versus = isVersus(next.mode);
+  if (!versus) advanceEnemies(next);
   advanceCombat(next);
-  if (!next.baseAlive || next.players.every(player => player.lives === 0)) next.phase = "lost";
+  if (versus) {
+    resolveVersus(next);
+    if (next.phase === "playing") respawnReadyPlayers(next);
+  } else if (!next.baseAlive || next.players.every(player => player.lives === 0)) next.phase = "lost";
   else if (next.enemies.length === 0 && next.remaining === 0) next.phase = "won";
   return next;
 }

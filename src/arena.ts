@@ -9,7 +9,7 @@ export const DELTA: Record<Direction, readonly [number, number]> = {
 };
 
 export const DIRECTIONS = Object.keys(DELTA) as Direction[];
-export const PLAYER_COLUMNS = [4, 8];
+export const PLAYER_COLUMNS = [4, 8, 2, 10];
 export const ENEMY_COLUMNS = [1, 6, 11];
 export const TANK_RADIUS = 10;
 
@@ -96,7 +96,7 @@ export function moveTank(state: State, tank: Tank, dir: Direction, speed: number
 }
 
 export function tryRespawn(state: State, tank: Tank): void {
-  const preferred = PLAYER_COLUMNS[tank.id === "p2" ? 1 : 0];
+  const preferred = PLAYER_COLUMNS[Number(tank.id.slice(1)) - 1];
   const columns = [...Array<number>(COLS).keys()]
     .sort((left, right) => Math.abs(left - preferred) - Math.abs(right - preferred));
   for (let row = ROWS - 1; row >= 0; row--) {
@@ -110,7 +110,7 @@ export function tryRespawn(state: State, tank: Tank): void {
   }
 }
 
-function canSpawn(state: State, tank: Tank, x: number, y: number): boolean {
+export function canSpawn(state: State, tank: Tank, x: number, y: number): boolean {
   return fits(state, tank, x, y) && !state.bullets.some(bullet =>
     Math.abs(bullet.x - x) < TANK_RADIUS * 2 && Math.abs(bullet.y - y) < TANK_RADIUS * 2,
   );

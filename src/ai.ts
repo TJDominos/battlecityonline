@@ -10,6 +10,7 @@ type Cell = readonly [column: number, row: number];
 const BASE: Cell = [6, 12];
 const ENEMY_SPEED = 1;
 const BASE_ATTACK_TICK = 720;
+const FOUR_PLAYER_BASE_ATTACK_TICK = 1080;
 const WAVE_INTERVAL = 75;
 
 function cellOf(tank: Tank): Cell {
@@ -24,9 +25,14 @@ function enemyNumber(tank: Tank): number {
   return Number(tank.id.slice(1));
 }
 
+function baseAttackTick(state: State): number {
+  return state.mode === "coop4" ? FOUR_PLAYER_BASE_ATTACK_TICK : BASE_ATTACK_TICK;
+}
+
 function targetFor(state: State, enemy: Tank): Cell {
   const number = enemyNumber(enemy);
-  if (state.tick >= BASE_ATTACK_TICK && (number % 2 === 0 || state.tick >= BASE_ATTACK_TICK * 2)) return BASE;
+  const siegeTick = baseAttackTick(state);
+  if (state.tick >= siegeTick && (number % 2 === 0 || state.tick >= siegeTick * 2)) return BASE;
   const living = state.players.filter(player => player.lives > 0);
   const preferred = living[(number + Math.floor(state.tick / 240)) % living.length];
   return preferred ? cellOf(preferred) : BASE;
@@ -111,13 +117,15 @@ function updateEnemy(state: State, enemy: Tank): void {
   const [dx, dy] = DELTA[enemy.dir];
   const ahead = cellAt(state.tiles, enemy.x + dx * TILE, enemy.y + dy * TILE);
   const threatensBase = enemy.dir === "down" && Math.abs(enemy.x - center(BASE[0])) < TANK_RADIUS;
-  if (threatensBase && state.tick < BASE_ATTACK_TICK) return;
+  if (threatensBase && state.tick < baseAttackTick(state)) return;
   if (aimingAt(enemy, target) || ahead === "#") fire(state, enemy, 38 + enemyNumber(enemy) % 13);
 }
 
 export function advanceEnemies(state: State): void {
   for (const enemy of state.enemies) updateEnemy(state, enemy);
-  if (state.remaining <= 0 || state.enemies.length >= 3 || state.tick % WAVE_INTERVAL !== 0) return;
+  const capacity = state.mode === "coop4" ? 4 : 3;
+  const interval = state.mode === "coop4" ? 50 : WAVE_INTERVAL;
+  if (state.remaining <= 0 || state.enemies.length >= capacity || state.tick % interval !== 0) return;
   const offset = state.remaining % ENEMY_COLUMNS.length;
   for (let index = 0; index < ENEMY_COLUMNS.length; index++) {
     const column = ENEMY_COLUMNS[(index + offset) % ENEMY_COLUMNS.length];

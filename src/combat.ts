@@ -1,6 +1,8 @@
 import { COLS, ROWS, TILE } from "./model.js";
 import type { Bullet, State, Tank } from "./model.js";
 import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn } from "./arena.js";
+import { isVersus, teamFor } from "./modes.js";
+import { queueRespawn } from "./versus.js";
 
 const PROJECTILE_SPEED = 8;
 
@@ -14,6 +16,7 @@ export function fire(state: State, tank: Tank, cooldown: number): boolean {
   const offset = TANK_RADIUS;
   state.bullets.push({ owner: tank.id, dir: tank.dir, x: tank.x + dx * offset, y: tank.y + dy * offset });
   tank.cooldown = cooldown;
+  if (tank.shieldTicks !== undefined) tank.shieldTicks = 0;
   return true;
 }
 
@@ -30,13 +33,16 @@ function destroyTile(state: State, bullet: Bullet): void {
 
 function hitTerrain(state: State, bullet: Bullet): boolean {
   const tile = cellAt(state.tiles, bullet.x, bullet.y);
-  if (tile === "#" || (tile === "B" && enemyOwner(bullet.owner))) {
-    if (tile === "B") state.baseAlive = false;
-    else destroyTile(state, bullet);
-    explode(state, bullet.x, bullet.y, tile === "B" ? 16 : 9);
+  if (tile === "#") {
+    destroyTile(state, bullet);
+    explode(state, bullet.x, bullet.y, 9);
     return true;
   }
-  if (tile === "X" || tile === "B") {
+  if (tile === "B" || tile === "C") {
+    hitBase(state, bullet, tile);
+    return true;
+  }
+  if (tile === "X") {
     if (bullet.x >= 0 && bullet.y >= 0 && bullet.x < COLS * TILE
       && bullet.y < ROWS * TILE) explode(state, bullet.x, bullet.y, 5);
     return true;
@@ -44,7 +50,32 @@ function hitTerrain(state: State, bullet: Bullet): boolean {
   return false;
 }
 
+function hitBase(state: State, bullet: Bullet, tile: "B" | "C"): void {
+  const team = teamFor(state.mode, bullet.owner);
+  const damageAmber = tile === "B" && state.baseAlive && (team === "cyan" || enemyOwner(bullet.owner));
+  const damageCyan = tile === "C" && state.enemyBaseAlive === true && team === "amber";
+  if (damageAmber) state.baseAlive = false;
+  if (damageCyan) state.enemyBaseAlive = false;
+  explode(state, bullet.x, bullet.y, damageAmber || damageCyan ? 16 : 5);
+}
+
+function hitOpponent(state: State, bullet: Bullet): boolean {
+  const ownerTeam = teamFor(state.mode, bullet.owner);
+  if (ownerTeam === null) return false;
+  const target = state.players.find(tank => teamFor(state.mode, tank.id) !== ownerTeam
+    && touchesTank(bullet.x, bullet.y, tank, TANK_RADIUS + 1));
+  if (!target) return false;
+  if ((target.shieldTicks ?? 0) > 0) {
+    explode(state, bullet.x, bullet.y, 5);
+  } else {
+    explode(state, target.x, target.y, 13);
+    queueRespawn(target);
+  }
+  return true;
+}
+
 function hitTank(state: State, bullet: Bullet): boolean {
+  if (isVersus(state.mode)) return hitOpponent(state, bullet);
   const hostile = enemyOwner(bullet.owner);
   const targets = hostile ? state.players : state.enemies;
   const target = targets.find(tank => touchesTank(bullet.x, bullet.y, tank, TANK_RADIUS + 1));
