@@ -6,7 +6,8 @@ import { startLocalRoom } from "../server/local.mjs";
 
 import { checkThumbReach, controlPoint } from "./feedback.mjs";
 import { checkConnected, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank } from "./profile.mjs";
-import { checkLocalUpgrades, checkUpgrade, collectDefenseStars } from "./upgrade.mjs";
+import { checkDefenseHud, checkDefenseResult, checkRoomStartingLives } from "./survival.mjs";
+import { checkLocalUpgrades, checkUpgrade, collectDefenseStars, retreatToFlanks } from "./upgrade.mjs";
 
 async function enterRoom(first, second) {
   await selectMode(first);
@@ -53,19 +54,25 @@ async function checkLandscapeRoom(player, observer) {
 async function checkTerminal(first, second, started) {
   const terminal = /^(won|lost)$/;
   for (const client of [first, second]) {
-    await expect(client.page.locator("main")).toHaveAttribute("data-phase", terminal, { timeout: 125_000 });
+    const initialTick = client.latest.tick;
+    try {
+      await expect(client.page.locator("main")).toHaveAttribute("data-phase", terminal, { timeout: 125_000 });
+    } catch (error) {
+      const { tick, baseAlive, players, enemies } = client.latest.state.battlefield;
+      const tanks = [...players, ...enemies].map(({ id, x, y, lives }) => ({ id, x, y, lives }));
+      console.error("Defense room terminal timeout", { initialTick, tick, baseAlive, tanks });
+      throw error;
+    }
   }
   const left = first.latest.state.battlefield;
   const right = second.latest.state.battlefield;
   assert.deepEqual(left, right);
   assert.ok(first.latest.gameResult?.over);
   assert.ok(second.latest.gameResult?.over);
-  const score = String(left.score).padStart(4, "0");
-  for (const client of [first, second]) {
-    const title = left.phase === "won" ? "Depot defended" : "Mission lost";
-    await expect(client.page.locator("#mission-title")).toHaveText(title);
-    await expect(client.page.locator("#score")).toHaveText(score);
-  }
+  await Promise.all([first, second].map(async (client, index) => {
+    await checkDefenseResult(client.page, left, `p${index + 1}`);
+    await client.page.screenshot({ path: `.local/ironwood-coop-result-p${index + 1}.png` });
+  }));
   console.log("First room result", {
     phase: left.phase, score: left.score, tick: left.tick, elapsedSeconds: Math.round((performance.now() - started) / 1000),
   });
@@ -79,9 +86,10 @@ async function checkRematch(first, second, originalMatch) {
   }
   const rematch = await enterRoom(first, second);
   assert.notEqual(rematch.matchId, originalMatch);
-  assert.ok(first.latest.state.battlefield.players.every(player => player.level === 1));
+  assert.ok(first.latest.state.battlefield.players.every(player => player.level === 1 && !player.starShieldTicks));
   await expect(first.page.locator("main")).toHaveAttribute("data-phase", "playing");
   await expect(second.page.locator("main")).toHaveAttribute("data-phase", "playing");
+  await checkRoomStartingLives([first, second]);
   assert.deepEqual([...first.errors, ...second.errors], []);
 }
 
@@ -92,6 +100,7 @@ async function run(browser, local) {
   try {
     await checkLocalUpgrades(first.page);
     const { matchId } = await enterRoom(first, second);
+    await checkRoomStartingLives([first, second]);
     await checkAction(first, second, "p1", "KeyW", "Space");
     await checkAction(second, first, "p2", "ArrowUp", "Enter");
     await checkLandscapeRoom(second, first);
@@ -103,6 +112,8 @@ async function run(browser, local) {
     console.log("Two room screenshots saved.");
     await checkRecovery(local, [first, second]);
     await checkUpgrade([first, second], first, "p1", "star");
+    await checkDefenseHud(first.page, first.latest.state.battlefield, "p1");
+    await retreatToFlanks([first, second]);
     await checkTerminal(first, second, started);
     await checkRematch(first, second, matchId);
   } finally {

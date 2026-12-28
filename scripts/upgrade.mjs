@@ -31,6 +31,55 @@ export async function driveBaseAttack(clients, winner) {
     expect(client.page.locator("main")).toHaveAttribute("data-phase", "won", { timeout: 20_000 }));
 }
 
+export async function retreatToFlanks([amber, cyan]) {
+  const moveAmber = driver(amber, "p1", false);
+  const moveCyan = driver(cyan, "p2", false);
+  // Clear the pickup lane so enemies can advance toward both tanks and the depot.
+  await moveAmber("KeyS", "y", boardSize - 16, false);
+  await moveAmber("KeyA", "x", 16, true);
+  await moveCyan("KeyS", "y", boardSize - 16, false);
+  await moveCyan("KeyD", "x", boardSize - 16, false);
+}
+
+async function checkRespawnLayout({ page, viewport }) {
+  const layout = await page.locator("main").evaluate(game => ({
+    status: game.querySelector("#tank-status").textContent,
+    height: document.body.scrollHeight,
+    boxes: [...game.querySelectorAll(".hud, #loadout, .help")].map(element => {
+      const { top, bottom, left, right } = element.getBoundingClientRect();
+      return { top, bottom, left, right };
+    }),
+  }));
+  assert.match(layout.status, /^Respawn /);
+  assert.ok(layout.height <= viewport.height, "Landscape respawn fits without scrolling");
+  assert.ok(layout.boxes.every(({ top, bottom, left, right }) =>
+    top >= 0 && bottom <= viewport.height - 5 && left >= 0 && right <= viewport.width),
+  "Respawn HUD, loadout and controls help fit: " + JSON.stringify(layout));
+}
+
+export async function driveDuelRespawn([amber, cyan]) {
+  const amberMove = driver(amber, "p1", false);
+  const cyanMove = driver(cyan, "p2", true);
+  // Face an opposing tank across a clear row away from either base.
+  await amberMove("KeyW", "y", 336, true);
+  await amberMove("KeyA", "x", 112, true);
+  await amberMove("KeyW", "y", 112, true);
+  await cyanMove("KeyW", "y", boardSize - 112, true);
+  await hold(amber.page, ["KeyD"], () => observe(() => tank(amber, "p1")?.dir).toBe("right"));
+  await hold(amber.page, ["Space"], () => observe(() => tank(amber, "p2")?.lives).toBe(0));
+  await expect(cyan.page.locator("#tank-status")).toContainText("Respawn ");
+  await expect(cyan.page.locator("#tank-status")).toBeInViewport();
+  await expect(cyan.page.locator("#respawn-rule")).toHaveText("Unlimited respawns");
+  await expect(cyan.page.locator("#respawn-rule")).toBeInViewport();
+  await checkRespawnLayout(cyan);
+  await cyan.page.screenshot({ path: ".local/ironwood-duel-respawning.png" });
+  await Promise.all([amber, cyan].map(client => observe(() => tank(client, "p2")?.lives).toBe(1)));
+  await observe(() => tank(cyan, "p2")?.shieldTicks ?? 0).toBeGreaterThan(0);
+  await expect(cyan.page.locator("main")).toHaveAttribute("data-phase", "playing");
+  await expect(cyan.page.locator("#amber-base")).toHaveText("Secure");
+  await expect(cyan.page.locator("#cyan-base")).toHaveText("Secure");
+}
+
 function centerDrop(client) {
   const items = client.latest.state.battlefield.pickups;
   assert.equal(items.length, 1);
@@ -56,6 +105,7 @@ export async function claimCenter(clients, cyan) {
   assert.ok(clients.every(observer => observer.latest.state.battlefield.players
     .filter(player => player.pickupKind).map(player => player.id).join() === seat));
   await checkUpgrade(clients, client, seat, kinds[0]);
+  if (kinds[0] === "star") await checkFreshStar(clients, client, seat);
   return { client, seat, kind: kinds[0] };
 }
 
@@ -70,10 +120,20 @@ export async function checkUpgrade(clients, client, seat, kind) {
   await expect(client.page.locator("#loadout")).toContainText(expected.text);
 }
 
+async function checkFreshStar(clients, client, seat) {
+  await Promise.all(clients.map(observer =>
+    observe(() => tank(observer, seat)?.starShieldTicks ?? 0).toBeGreaterThan(0)));
+  await expect(client.page.locator("#loadout")).toContainText(/Star shield \d\.\ds/);
+}
+
 export async function collectDefenseStars(clients) {
   for (const [index, client] of clients.entries()) {
     const seat = "p" + (index + 1);
-    await hold(client.page, [index % 2 ? "ArrowUp" : "KeyW"], () => checkUpgrade(clients, client, seat, "star"));
+    const alreadyCollected = tank(client, seat)?.level === 2;
+    await hold(client.page, [index % 2 ? "ArrowUp" : "KeyW"], async () => {
+      await checkUpgrade(clients, client, seat, "star");
+      if (!alreadyCollected) await checkFreshStar(clients, client, seat);
+    });
   }
 }
 
@@ -84,6 +144,10 @@ export async function checkLocalUpgrades(page) {
   await page.screenshot({ path: ".local/ironwood-solo-upgrade.png" });
   await page.locator("#menu").click();
   await page.locator("#coop").click();
+  await expect(page.locator("#p1-lives-label")).toHaveText("P1 lives");
+  await expect(page.locator("#p1-lives")).toHaveText("3/3");
+  await expect(page.locator("#p2-lives")).toHaveText("3/3");
+  await expect(page.locator("#p2-lives")).toBeVisible();
   await hold(page, ["KeyW", "ArrowUp"], async () => {
     await expect(loadout).toContainText("Amber Lv 2");
     await expect(loadout).toContainText("Cyan Lv 2");

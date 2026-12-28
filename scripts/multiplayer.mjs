@@ -6,10 +6,12 @@ import { startLocalRoom } from "../server/local.mjs";
 import {
   checkConnected, checkLayout, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank,
 } from "./profile.mjs";
-import { checkUpgrade, claimCenter, collectDefenseStars, driveBaseAttack } from "./upgrade.mjs";
+import { checkDefenseHud, checkDefenseResult, checkRoomStartingLives } from "./survival.mjs";
+import { checkUpgrade, claimCenter, collectDefenseStars, driveBaseAttack, driveDuelRespawn } from "./upgrade.mjs";
 
 const roomSizes = { coop4: 4, duel: 2, teams: 4 };
 const testStages = { coop4: "4-player co-op", duel: "1v1", teams: "2v2" };
+const landscape = { width: 844, height: 390 };
 
 async function fillRoom(clients, firstWaiting = false) {
   for (const [index, client] of clients.entries()) {
@@ -46,6 +48,10 @@ async function checkTeamHud(clients, mode) {
     await expect(client.page.locator("#amber-base")).toHaveText("Secure");
     await expect(client.page.locator("#cyan-base")).toHaveText("Secure");
     await expect(client.page.locator(`#${team.toLowerCase()}-base-label`)).toContainText("Your base");
+    await expect(client.page.locator("#respawn-rule")).toHaveText("Unlimited respawns");
+    await expect(client.page.locator("#respawn-rule")).toBeVisible();
+    await expect(client.page.locator("#p1-lives")).toBeHidden();
+    await expect(client.page.locator("#team-lives")).toBeHidden();
   }
 }
 
@@ -61,11 +67,7 @@ async function checkOutcome(clients, winner) {
     assert.deepEqual(client.latest.gameResult, frame.gameResult);
     assert.equal(client.latest.gameResult.over, true);
     if (versus) await checkBaseOutcome(client, index, state, winner);
-    else {
-      const title = state.phase === "won" ? "Depot defended" : "Mission lost";
-      await expect(client.page.locator("#mission-title")).toHaveText(title);
-      await expect(client.page.locator("#score")).toHaveText(String(state.score).padStart(4, "0"));
-    }
+    else await checkDefenseResult(client.page, state, `p${index + 1}`);
   }
   return state;
 }
@@ -95,7 +97,7 @@ async function rematch(clients, previous) {
     assert.equal(state.phase, "playing");
     assert.equal(state.score, 0);
     assert.ok(state.players.every(player => player.lastFireSeq === 0
-      && player.level === 1 && !player.armor && player.rapidTicks === 0));
+      && player.level === 1 && !player.armor && player.rapidTicks === 0 && !player.starShieldTicks));
     assert.deepEqual(client.errors, []);
   }
 }
@@ -110,7 +112,7 @@ async function openRooms(browser, local) {
   const rooms = {};
   for (const [mode, count] of Object.entries(roomSizes)) {
     rooms[mode] = await Promise.all(Array.from({ length: count }, (_, index) =>
-      openPlayer(browser, local.origin, mode, index)));
+      openPlayer(browser, local.origin, mode, index, mode === "duel" && index === 1 ? landscape : undefined)));
   }
   await Promise.all(Object.values(rooms).map(async ([client]) => {
     await selectMode(client);
@@ -134,20 +136,22 @@ async function checkCompetitive(local, clients, mode, winner) {
   const state = await checkOutcome(clients, winner);
   await capture(clients, "result");
   await rematch(clients, match);
+  if (mode === "duel") await driveDuelRespawn(clients);
   console.log(testStages[mode], { winner: state.winner, tick: state.tick, claim: claim.kind, rematch: true });
   return match;
 }
 
 async function startSquad(local, squad) {
   const match = await fillRoom(squad, true);
+  await checkRoomStartingLives(squad);
   await Promise.all(squad.map(checkLayout));
   await capture(squad, "start");
   await collectDefenseStars(squad);
   await capture(squad, "upgrades");
   await checkMovementAndFire(squad, false);
-  await expect(squad[2].page.locator("#team-lives")).toBeVisible();
   await checkRecovery(local, squad);
   await checkUpgrade(squad, squad[0], "p1", "star");
+  await checkDefenseHud(squad[0].page, squad[0].latest.state.battlefield, "p1");
   return match;
 }
 
@@ -155,6 +159,7 @@ async function finishSquad(squad, match, started) {
   const state = await checkOutcome(squad);
   await capture(squad, "result");
   await rematch(squad, match);
+  await checkRoomStartingLives(squad);
   console.log(testStages.coop4, {
     phase: state.phase, score: state.score, tick: state.tick,
     elapsedSeconds: Math.round((performance.now() - started) / 1000), rematch: true,

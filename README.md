@@ -44,22 +44,29 @@ everyone can return to the menu and rejoin for a new match.
 Touchscreens support moving and firing together. In landscape, use the
 left thumb for directions and the right thumb for Fire. Same-screen
 co-op shows Amber above Cyan. Shots destroy brick, steel blocks shots,
-and water blocks tanks. In co-op, losing the depot or every
-player life ends the match. In 1v1 and 2v2, friendly fire has no effect on
-tanks or bases, and destroying both bases on the same simulation tick
-results in a draw.
+and water blocks tanks.
 
-In competitive rooms, a destroyed tank returns to a safe tile near its own
-base after two seconds. If every spawn tile is blocked, it waits for one
-to clear. The tank has up to one second of protection, which ends when
-it fires.
+In Solo and co-op, each player starts with three lives, including the
+current tank. Same-screen co-op shows both players' lives. Online co-op
+shows your lives and the team's remaining total. The match ends if enemy
+fire destroys the depot or all players run out of lives. The result names
+the cause and keeps the final score, enemy count, and base status visible.
+
+In 1v1 and 2v2, friendly fire has no effect on tanks or bases, and
+destroying both bases on the same simulation tick results in a draw.
+Tanks have unlimited respawns. A destroyed tank returns to a safe tile
+near its own base after two seconds. If every spawn tile is blocked, it
+waits for one to clear. Its spawn protection lasts up to one second and
+ends when it fires.
 
 ## Upgrades and saves
 
-Co-op starts with stars ahead of the players. Competitive rooms start
-with one random pickup at the center and keep the next drops there.
-Collect stars to improve firing speed, armor to absorb a hit, or bolts for
-temporary rapid fire. An upgrade at maximum level gives rapid fire.
+Solo and co-op start with stars ahead of the players. Competitive rooms
+start with one random pickup at the center and keep the next drops there.
+Collect stars to improve firing speed and protect your tank for three
+seconds. Firing during the countdown keeps the star shield active, and
+another star refreshes it. A star at maximum level also gives rapid fire.
+Collect armor to absorb one hit, or bolts for temporary rapid fire.
 
 In **Settings**, adjust sound effects or enter fullscreen in a supported
 standalone browser. In the Player Shell, its sound mute takes precedence
@@ -94,6 +101,7 @@ node scripts/room.mjs
 node scripts/allocation.mjs
 node scripts/acceptance.mjs
 node scripts/multiplayer.mjs
+node scripts/survival.mjs
 node scripts/platform.mjs
 node scripts/progress.mjs
 node scripts/app.mjs

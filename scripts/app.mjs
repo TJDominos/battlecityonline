@@ -14,9 +14,11 @@ async function openSettings(scope) {
 
 async function reachUpgrade(page, scope) {
   await scope.locator("#solo").click();
+  await expect(scope.locator("#p1-lives")).toHaveText("3/3");
   await page.keyboard.down("KeyW");
   try {
     await expect(scope.locator("#loadout")).toContainText("Amber Lv 2");
+    await expect(scope.locator("#loadout")).toContainText(/Star shield \d\.\ds/);
   } finally {
     await page.keyboard.up("KeyW");
   }

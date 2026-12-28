@@ -1,6 +1,6 @@
 import { HZ } from "./model.js";
 import type { Mode, RoomMode, Seat, State, Tank } from "./model.js";
-import { defenseLives, defenseLoss } from "./defense.js";
+import { STARTING_LIVES, defenseLives, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor, teamFor } from "./modes.js";
 
 export const ROOM_TITLES: Record<RoomMode, string> = {
@@ -16,7 +16,6 @@ const SEAT_NAMES: Record<Seat, string> = {
   p3: "Jade",
   p4: "Violet",
 };
-const STARTING_LIVES = 3;
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
