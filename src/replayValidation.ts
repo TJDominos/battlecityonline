@@ -1,6 +1,6 @@
 export { isBattleInput as isReplayInput } from "./battleInput.js";
 import { MAX_TRANSIENTS, PLAYER_KEYS, STATE_KEYS, allowedKeys, denseArray, onField } from "./classicValidation.js";
-import { ROWS } from "./model.js";
+import { MAX_SQUAD_PICKUPS, ROWS } from "./model.js";
 import type { RoomMode, State } from "./model.js";
 import { isRoomMode, isVersus, seatsFor } from "./modes.js";
 import {
@@ -8,11 +8,11 @@ import {
 } from "./replayTypes.js";
 import type { ReplayChunk, ReplaySummary } from "./replayTypes.js";
 import { DEFAULT_PACK, STAGE_COUNT } from "./stages.js";
-import { isBattlefield, isInteger, isRecord } from "./stateValidation.js";
+import { isBattlefield, isCoopScores, isInteger, isRecord } from "./stateValidation.js";
 
 const SUMMARY_KEYS = [
   "version", "rulesVersion", "mapVersion", "id", "mode", "seats", "initialStage", "finalStage", "pack",
-  "outcome", "winner", "score", "endedAt", "ticks", "pausedTicks", "chunkCount",
+  "outcome", "winner", "score", "coopScores", "endedAt", "ticks", "pausedTicks", "chunkCount",
 ];
 const CHUNK_KEYS = [
   "version", "index", "startTick", "checkpoint", "checkpointChecksum", "timing", "inputs", "checksum", "streamChecksum",
@@ -61,7 +61,10 @@ export function readReplaySummary(value: unknown): ReplaySummary {
   if (!hasKeys(value, SUMMARY_KEYS) || typeof value.id !== "string" || value.id.length !== 64
     || !RECORD_ID.test(value.id) || !isRoomMode(value.mode)
     || !exactRoster(value.seats, value.mode) || !summaryResult(value, value.mode) || !summaryTiming(value)
-    || !isInteger(value.endedAt, 0, MAX_UNIX_MILLISECONDS) || !isInteger(value.score)) throw new Error("Invalid replay summary.");
+    || !isInteger(value.endedAt, 0, MAX_UNIX_MILLISECONDS) || !isInteger(value.score)
+    || (isVersus(value.mode) ? value.coopScores !== null : !isCoopScores(value.coopScores, value.mode, value.score))) {
+    throw new Error("Invalid replay summary.");
+  }
   return value as unknown as ReplaySummary;
 }
 
@@ -78,9 +81,10 @@ function versusFields(state: State): boolean {
 }
 
 function boundedBattlefield(value: Record<string, unknown>, mode: RoomMode): boolean {
+  const pickupLimit = mode === "coop4" ? MAX_SQUAD_PICKUPS : 1;
   return denseArray(value.tiles, ROWS) && denseArray(value.players, seatsFor(mode).length)
     && denseArray(value.enemies, MAX_TRANSIENTS) && denseArray(value.bullets, MAX_TRANSIENTS)
-    && denseArray(value.effects, MAX_TRANSIENTS) && denseArray(value.pickups, 1);
+    && denseArray(value.effects, MAX_TRANSIENTS) && denseArray(value.pickups, pickupLimit);
 }
 
 export function isReplayBattlefield(value: unknown, mode: RoomMode): value is State {

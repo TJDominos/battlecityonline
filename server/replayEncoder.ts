@@ -92,13 +92,14 @@ export class ReplayEncoder {
   }
 
   finish(id: string, endedAt: number): ReplayRecord {
-    const { phase, winner, score, tick, campaign } = this.#state;
+    const { phase, winner, score, coopScores, tick, campaign } = this.#state;
     if (this.#finished || phase === "playing") throw new Error("Only a completed round can be published once.");
     const summary: ReplaySummary = {
       version: REPLAY_VERSION, rulesVersion: REPLAY_RULES_VERSION, mapVersion: REPLAY_MAP_VERSION,
       id, endedAt, mode: this.#mode, seats: [...this.#seats],
       initialStage: this.#initialStage, finalStage: campaign?.stage ?? null, pack: campaign?.pack ?? null,
-      outcome: phase, winner: winner ?? null, score, ticks: tick, pausedTicks: this.#timelineTick - tick,
+      outcome: phase, winner: winner ?? null, score, coopScores: structuredClone(coopScores ?? null),
+      ticks: tick, pausedTicks: this.#timelineTick - tick,
       chunkCount: this.#chunkCount + (this.#pending.length > 0 ? 1 : 0),
     };
     readReplaySummary(summary);

@@ -1,8 +1,8 @@
 import { HZ } from "./model.js";
-import type { Input, Phase, RoomMode, Seat, State, Team } from "./model.js";
+import type { CoopScores, Input, Phase, RoomMode, Seat, State, Team } from "./model.js";
 
-export const REPLAY_VERSION = 1;
-export const REPLAY_RULES_VERSION = 1;
+export const REPLAY_VERSION = 2;
+export const REPLAY_RULES_VERSION = 2;
 export const REPLAY_MAP_VERSION = 1;
 export const REPLAY_CHUNK_TICKS = 20 * HZ;
 export const REPLAY_MAX_CHUNK_BYTES = 256 * 1024;
@@ -24,6 +24,7 @@ export interface ReplaySummary {
   outcome: Exclude<Phase, "playing">;
   winner: Team | null;
   score: number;
+  coopScores: CoopScores | null;
   /** UTC Unix time in milliseconds. */
   endedAt: number;
   /** Simulation ticks. Pauses do not advance them. */

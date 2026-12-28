@@ -14,6 +14,7 @@ import { ReplayStore } from "../server/replayStore.mjs";
 import * as entry from "../.local/host/server/entry.js";
 import { ReplayEncoder } from "../.local/host/server/replayEncoder.js";
 import { center } from "../.local/host/src/arena.js";
+import { defenseCount } from "../.local/host/src/classic.js";
 import { RECONNECT_GRACE_TICKS } from "../.local/host/src/lobbyContract.js";
 import { HZ } from "../.local/host/src/model.js";
 import { openReplayChunk, verifyReplayRecord } from "../.local/host/src/replay.js";
@@ -26,6 +27,7 @@ const identity = value => value.toString(16).padStart(64, "0");
 const recordId = (match, table) => createHash("sha256").update(JSON.stringify([match, table])).digest("hex");
 const chunkPath = (id, index) => `${recordsPath}/${id}/chunks/${index}`;
 const emptyCatalog = { records: [], nextCursor: null };
+const pilotIds = ["captain", "wing", "pilot", "gunner"];
 
 async function temporary(testContext) {
   const path = await mkdtemp(join(tmpdir(), "replay-store-test-"));
@@ -91,7 +93,7 @@ test("partial publication, cancellation and duplicate commits remain invisible o
 function domainRoom(store) {
   const game = entry.openGame();
   const observer = new entry.ReplayObserver(store);
-  let players = ["captain", "wing", "pilot", "gunner"];
+  let players = [...pilotIds];
   const matchId = "outer-private-id";
   let current = game.init({
     gameId: "replay-test", matchId, players, matchSeq: 1, tickRateHz: HZ,
@@ -150,32 +152,53 @@ test("a recording reuses accepted input, deduplicates ticks and discards timed-o
   assert.deepEqual(await readdir(directory), [summary.id]);
 });
 
-test("a selected-stage co-op defeat publishes replayable chunks without private identities", async t => {
-  const store = new ReplayStore(await temporary(t), entry);
-  const room = domainRoom(store);
-  await room.tick(room.intent("captain", "create", { mode: "coop", stage: 7 }));
+async function playCoopRoom(room, mode, stage) {
+  const actors = mode === "coop" ? pilotIds.slice(0, 2) : pilotIds;
+  const [host, ...guests] = actors;
+  await room.tick(room.intent(host, "create", { mode, stage }));
   const [{ id: tableId }] = room.state.tables;
-  await room.tick(room.intent("wing", "join", { tableId }));
+  await room.tick(...guests.map(guest => room.intent(guest, "join", { tableId })));
+  const { remaining, enemies } = room.state.tables[0].round.battlefield;
+  assert.equal(remaining + enemies.length, defenseCount(mode));
   for (let count = 0; count < 5 * 60 * HZ && room.state.tables[0].status === "playing"; count++) {
-    await room.tick();
+    const input = battleInput(count < 4 * HZ ? "up" : null, count);
+    await room.tick(...actors.map(actor => room.intent(actor, "battle", { tableId, mode, input })));
     if (count % REPLAY_CHUNK_TICKS === 0) await delay(10);
   }
   const [table] = room.state.tables;
   assert.equal(table.result.reason, "completed");
-  await store.close();
-  const [summary] = await store.page(undefined, 10);
-  assert.equal(summary.initialStage, 7);
-  assert.equal(summary.outcome, "lost");
-  const chunks = [];
-  for (let index = 0; index < summary.chunkCount; index++) {
-    const raw = gunzipSync(await store.chunk(summary.id, index)).toString("utf8");
-    for (const privateValue of ["captain", "wing", "outer-private-id", "ab".repeat(32)]) assert(!raw.includes(privateValue));
-    chunks.push(JSON.parse(raw));
-  }
-  verifyReplayRecord(summary, chunks);
-  const playback = openReplayChunk(summary, chunks.at(-1));
-  assert.deepEqual(playback.frameAt(playback.endTick).state, table.round.battlefield);
-});
+  return table.round.battlefield;
+}
+
+function assertPublicReplay(raw) {
+  for (const privateValue of [...pilotIds, "outer-private-id", "ab".repeat(32)]) assert(!raw.includes(privateValue));
+}
+
+for (const [mode, stage] of [["coop", 7], ["coop4", 1], ["coop4", 18], ["coop4", 35]]) {
+  test(`${mode} stage ${stage} archives authoritative contributions without private identities`, async t => {
+    const directory = await temporary(t);
+    const store = new ReplayStore(directory, entry);
+    const battlefield = await playCoopRoom(domainRoom(store), mode, stage);
+    await store.close();
+    const [summary, duplicate] = await store.page(undefined, 10);
+    assert.equal(duplicate, undefined);
+    assert.deepEqual(await readdir(directory), [summary.id]);
+    assert.equal(summary.initialStage, stage);
+    assert.equal(summary.outcome, "lost");
+    assert.ok(summary.score > 0);
+    assert.deepEqual(summary.coopScores, battlefield.coopScores);
+    assertPublicReplay(JSON.stringify(summary));
+    const chunks = [];
+    for (let index = 0; index < summary.chunkCount; index++) {
+      const raw = gunzipSync(await store.chunk(summary.id, index)).toString("utf8");
+      assertPublicReplay(raw);
+      chunks.push(JSON.parse(raw));
+    }
+    verifyReplayRecord(summary, chunks);
+    const playback = openReplayChunk(summary, chunks.at(-1));
+    assert.deepEqual(playback.frameAt(playback.endTick).state, battlefield);
+  });
+}
 
 async function getCatalog(origin, suffix = "") {
   const response = await fetch(origin + recordsPath + suffix);
@@ -296,9 +319,11 @@ async function checkPaging(origin, directory) {
   const endedAt = Date.now() + 10_000;
   for (let index = 1; index <= 11; index++) publish(store, record, { ...record.summary, id: identity(index), endedAt });
   await store.close();
-  const futureVersion = join(directory, identity(1000));
-  await mkdir(futureVersion);
-  await writeFile(join(futureVersion, "summary.json"), JSON.stringify({ ...record.summary, id: identity(1000), version: 999 }));
+  for (const [version, id] of [[1, identity(1000)], [999, identity(1001)]]) {
+    const unsupported = join(directory, id);
+    await mkdir(unsupported);
+    await writeFile(join(unsupported, "summary.json"), JSON.stringify({ ...record.summary, id, endedAt, version }));
+  }
   const first = await getCatalog(origin);
   assert.deepEqual(first.records.map(summary => summary.id), Array.from({ length: 10 }, (_, index) => identity(11 - index)));
   const cursor = "?cursor=" + first.nextCursor;

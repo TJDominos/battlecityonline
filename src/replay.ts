@@ -80,9 +80,18 @@ function replayFrames(chunk: ReplayChunk, summary: ReplaySummary): ReplayFrame[]
   return frames;
 }
 
+function matchesCoopScores(state: State, summary: ReplaySummary): boolean {
+  const { coopScores } = state;
+  if (summary.coopScores === null) return coopScores === undefined;
+  const { bySeat, unassigned } = summary.coopScores;
+  return coopScores !== undefined && coopScores.unassigned === unassigned
+    && summary.seats.every(seat => coopScores.bySeat[seat] === bySeat[seat]);
+}
+
 function matchesResult(state: State, summary: ReplaySummary): boolean {
   return state.tick === summary.ticks && state.phase === summary.outcome && state.score === summary.score
-    && (state.winner ?? null) === summary.winner && (state.campaign?.stage ?? null) === summary.finalStage;
+    && (state.winner ?? null) === summary.winner && (state.campaign?.stage ?? null) === summary.finalStage
+    && matchesCoopScores(state, summary);
 }
 
 function verifyChunkChecksums(chunk: ReplayChunk): void {
