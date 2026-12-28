@@ -1,10 +1,11 @@
 import { COLS, TILE } from "./model.js";
-import type { Direction, State, Tank } from "./model.js";
+import type { Direction, Mode, State, Tank } from "./model.js";
 import {
   DELTA, DIRECTIONS, ENEMY_COLUMNS, TANK_RADIUS, cellAt, center, makeTank, moveTank, passable, touchesTank,
 } from "./arena.js";
 import { fire } from "./combat.js";
 import { deployClassicEnemy } from "./classic.js";
+import { stageTick } from "./campaign.js";
 
 type Cell = readonly [column: number, row: number];
 
@@ -33,9 +34,10 @@ function baseAttackTick(state: State): number {
 function targetFor(state: State, enemy: Tank): Cell {
   const number = enemyNumber(enemy);
   const siegeTick = baseAttackTick(state);
-  if (state.tick >= siegeTick && (number % 2 === 0 || state.tick >= siegeTick * 2)) return BASE;
+  const elapsed = stageTick(state);
+  if (elapsed >= siegeTick && (number % 2 === 0 || elapsed >= siegeTick * 2)) return BASE;
   const living = state.players.filter(player => player.lives > 0);
-  const preferred = living[(number + Math.floor(state.tick / 240)) % living.length];
+  const preferred = living[(number + Math.floor(elapsed / 240)) % living.length];
   return preferred ? cellOf(preferred) : BASE;
 }
 
@@ -118,15 +120,19 @@ function updateEnemy(state: State, enemy: Tank): void {
   const [dx, dy] = DELTA[enemy.dir];
   const ahead = cellAt(state.tiles, enemy.x + dx * TILE, enemy.y + dy * TILE);
   const threatensBase = enemy.dir === "down" && Math.abs(enemy.x - center(BASE[0])) < TANK_RADIUS;
-  if (threatensBase && state.tick < baseAttackTick(state)) return;
+  if (threatensBase && stageTick(state) < baseAttackTick(state)) return;
   if (aimingAt(enemy, target) || ahead === "#") fire(state, enemy, 38 + enemyNumber(enemy) % 13);
+}
+
+export function reinforcementInterval(mode: Mode): number {
+  return mode === "coop4" ? 50 : WAVE_INTERVAL;
 }
 
 export function advanceEnemies(state: State): void {
   for (const enemy of state.enemies) updateEnemy(state, enemy);
   const capacity = state.mode === "coop4" ? 4 : 3;
-  const interval = state.mode === "coop4" ? 50 : WAVE_INTERVAL;
-  if (state.remaining <= 0 || state.enemies.length >= capacity || state.tick % interval !== 0) return;
+  const interval = reinforcementInterval(state.mode);
+  if (state.remaining <= 0 || state.enemies.length >= capacity || stageTick(state) % interval !== 0) return;
   deployReinforcement(state);
 }
 

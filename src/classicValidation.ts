@@ -15,6 +15,7 @@ export const PLAYER_KEYS = [...TANK_KEYS, "level", "armor", "rapidTicks", "picku
 export const MAX_TRANSIENTS = 256;
 
 const CLASSIC_KEYS = [...STATE_KEYS, "classic"];
+const CAMPAIGN_KEYS = [...CLASSIC_KEYS, "campaign"];
 const CLASSIC_PLAYER_KEYS = [...PLAYER_KEYS, "helmetTicks"];
 const CLASSIC_ENEMY_KEYS = [...TANK_KEYS, "carrier"];
 const MAX_PLAYER_COOLDOWN = 14;
@@ -26,6 +27,13 @@ const MAX_PLAYER_SHELLS = 2;
 interface Position {
   x: number;
   y: number;
+}
+
+interface ClassicStageRules {
+  tiles: readonly string[];
+  startScore: number;
+  previousLifeAwards: number;
+  clearedPhase: "playing" | "won";
 }
 
 export function allowedKeys(value: object, keys: readonly string[]): boolean {
@@ -48,14 +56,14 @@ export function roomForTank(tiles: readonly string[], tank: Tank): boolean {
     [-TANK_RADIUS, TANK_RADIUS - 1].every(dy => passable(cellAt(tiles, tank.x + dx, tank.y + dy))));
 }
 
-export function defensePhase(state: State): boolean {
+export function defensePhase(state: State, cleared: "playing" | "won" = "won"): boolean {
   if (defenseLoss(state)) return state.phase === "lost";
-  if (state.enemies.length === 0 && state.remaining === 0) return state.phase === "won";
+  if (state.enemies.length === 0 && state.remaining === 0) return state.phase === cleared;
   return state.phase === "playing";
 }
 
-export function defenseTerrain(tiles: readonly string[], classic?: ClassicDefense): boolean {
-  return MAP.every((row, y) => [...row].every((original, x) => {
+export function defenseTerrain(tiles: readonly string[], classic?: ClassicDefense, layout: readonly string[] = MAP): boolean {
+  return layout.every((row, y) => [...row].every((original, x) => {
     const tile = tiles[y][x];
     if (classic && isShovelCell(x, y)) return tile === "." || tile === (classic.shovelTicks > 0 ? "X" : "#");
     return tile === original || (tile === "." && (original === "#" || (classic !== undefined && original === "X")));
@@ -101,13 +109,14 @@ function classicEnemies(state: State, spawned: number): boolean {
   });
 }
 
-function classicPlayers(state: State, spawned: number): boolean {
+function classicPlayers(state: State, spawned: number, previousLifeAwards: number): boolean {
   const retiredCarriers = CARRIER_NUMBERS.filter(number => number <= spawned
     && !state.enemies.some(enemy => enemy.id === `e${number}`)).length;
   const totalLives = state.players.reduce((total, player) => total + player.lives, 0);
-  return totalLives <= state.players.length * STARTING_LIVES + retiredCarriers
+  const lifeAwards = previousLifeAwards + retiredCarriers;
+  return totalLives <= state.players.length * STARTING_LIVES + lifeAwards
     && state.players.every(player => allowedKeys(player, CLASSIC_PLAYER_KEYS) && defensePlayer(player)
-      && player.lives <= STARTING_LIVES + retiredCarriers && player.armor === false && player.rapidTicks === 0
+      && player.lives <= STARTING_LIVES + lifeAwards && player.armor === false && player.rapidTicks === 0
       && (player.lives > 0 ? roomForTank(state.tiles, player) : onField(player, TANK_RADIUS)));
 }
 
@@ -129,12 +138,16 @@ function classicPickups(state: State): boolean {
   });
 }
 
-export function classicDefense(state: State, classic: ClassicDefense): boolean {
+export function initialDeployment(mode: Mode): number {
+  return mode === "solo" ? 2 : 3;
+}
+
+export function classicDefense(state: State, classic: ClassicDefense, stage?: ClassicStageRules): boolean {
   const { spawned } = classic;
-  return allowedKeys(state, CLASSIC_KEYS) && spawned >= (state.mode === "solo" ? 2 : 3)
+  return allowedKeys(state, stage ? CAMPAIGN_KEYS : CLASSIC_KEYS) && spawned >= initialDeployment(state.mode)
     && spawned + state.remaining === defenseCount(state.mode)
-    && state.score === (spawned - state.enemies.length) * POINTS_PER_ENEMY
-    && defenseTerrain(state.tiles, classic) && defensePhase(state)
-    && classicEnemies(state, spawned) && classicPlayers(state, spawned)
+    && state.score === (stage?.startScore ?? 0) + (spawned - state.enemies.length) * POINTS_PER_ENEMY
+    && defenseTerrain(state.tiles, classic, stage?.tiles) && defensePhase(state, stage?.clearedPhase)
+    && classicEnemies(state, spawned) && classicPlayers(state, spawned, stage?.previousLifeAwards ?? 0)
     && defenseTransients(state) && classicPickups(state) && classicProjectiles(state, spawned);
 }

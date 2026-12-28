@@ -1,11 +1,15 @@
 import type { RoomSnapshot } from "#browser-sdk";
-import type { RoomMode } from "./model.js";
+import type { RoomMode, State } from "./model.js";
 import { seatsFor } from "./modes.js";
 import { isBattlefield, isRecord } from "./stateValidation.js";
 
+export function isRoomBattlefield(value: unknown, mode: RoomMode): value is State {
+  return isBattlefield(value, mode);
+}
+
 export function ownBattlefield(snapshot: RoomSnapshot, player: string | undefined, mode: RoomMode) {
   const payload = snapshot.state;
-  if (!player || !isRecord(payload) || !isRecord(payload.seats) || !isBattlefield(payload.battlefield, mode)) return;
+  if (!player || !isRecord(payload) || !isRecord(payload.seats) || !isRoomBattlefield(payload.battlefield, mode)) return;
   const { battlefield: state, seats } = payload;
   const roster = seatsFor(mode);
   const ids = roster.map(seat => seats[seat]);

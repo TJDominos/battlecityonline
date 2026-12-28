@@ -2,12 +2,14 @@ import { ROWS } from "./model.js";
 import type { Input, Mode, State, Tank } from "./model.js";
 import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
+import { advanceStageBreak, resolveDefense, startStage } from "./campaign.js";
 import { defenseCount, deployClassicEnemy } from "./classic.js";
 import { advanceClassicTimers } from "./classicItems.js";
 import { advanceCombat, fire } from "./combat.js";
-import { STARTING_LIVES, defenseLoss } from "./defense.js";
+import { STARTING_LIVES } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { PICKUP_REACH, advancePickups, collectClassicPickup, playerCooldown } from "./pickups.js";
+import { DEFAULT_PACK } from "./stages.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
 
 const PLAYER_SPEED = 3;
@@ -46,6 +48,11 @@ export function createState(mode: Mode, seed = 1): State {
   state.remaining = defenseCount(mode);
   for (const column of columns) deployClassicEnemy(state, column);
   return state;
+}
+
+export function createCampaign(mode: Mode, seed = 1, pack = DEFAULT_PACK): State {
+  const state = createState(mode, seed);
+  return isVersus(mode) ? state : startStage(state, 1, pack);
 }
 
 function movePlayer(state: State, { player, input }: PlayerAction): void {
@@ -128,6 +135,10 @@ function advanceDefense(state: State): void {
 
 export function step(state: State, inputs: Readonly<Record<string, Input>>): State {
   if (state.phase !== "playing") return state;
+  const { campaign } = state;
+  if (campaign && campaign.advanceTicks > 0) {
+    return advanceStageBreak(state, campaign, () => createState(state.mode, state.seed));
+  }
   const next: State = {
     ...state,
     tick: state.tick + 1,
@@ -150,7 +161,6 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
   if (versus) {
     resolveVersus(next);
     if (next.phase === "playing") respawnReadyPlayers(next);
-  } else if (defenseLoss(next)) next.phase = "lost";
-  else if (next.enemies.length === 0 && next.remaining === 0) next.phase = "won";
+  } else resolveDefense(next);
   return next;
 }

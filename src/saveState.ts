@@ -56,8 +56,9 @@ function legacySoloState(value: State): boolean {
     && soloEnemies(value) && defensePhase(value) && soloTransients(value);
 }
 
-function isSoloState(value: unknown): value is State {
-  return isRecord(value) && ("classic" in value || legacySoloShape(value)) && isBattlefield(value, "solo")
+function isSoloState(value: unknown, allowLocalCampaign: boolean): value is State {
+  return isRecord(value) && ("classic" in value || legacySoloShape(value))
+    && isBattlefield(value, "solo", allowLocalCampaign)
     && resumableSequences(value.players[0]) && (value.classic !== undefined || legacySoloState(value));
 }
 
@@ -84,20 +85,20 @@ export function parseLocalSlot(serialized: string): unknown {
   }
 }
 
-export function readCheckpoint(value: unknown): State | undefined {
+export function readCheckpoint(value: unknown, allowLocalCampaign = false): State | undefined {
   if (!isRecord(value) || value.slotId !== SLOT || value.schemaVersion !== SCHEMA_VERSION) return;
   const data = value.data;
-  if (!isRecord(data) || !allowedKeys(data, ["resumable", "state"]) || !isSoloState(data.state)) return;
+  if (!isRecord(data) || !allowedKeys(data, ["resumable", "state"]) || !isSoloState(data.state, allowLocalCampaign)) return;
   if (data.resumable !== (data.state.phase === "playing")) return;
   return data.state;
 }
 
-export function captureCheckpoint(state: State): SoloCheckpoint | undefined {
-  if (!isSoloState(state)) return;
+export function captureCheckpoint(state: State, allowLocalCampaign = false): SoloCheckpoint | undefined {
+  if (!isSoloState(state, allowLocalCampaign)) return;
   const serialized = JSON.stringify({ resumable: state.phase === "playing", state });
   if (!withinSize(serialized, SAVE_SIZE_LIMIT - ENVELOPE_OVERHEAD)) return;
   const data = JSON.parse(serialized) as JsonValue;
   const input: SaveProgressInput = { slotId: SLOT, schemaVersion: SCHEMA_VERSION, summary: summarize(state), data };
-  const captured = readCheckpoint(input);
+  const captured = readCheckpoint(input, allowLocalCampaign);
   if (captured) return { state: captured, input };
 }

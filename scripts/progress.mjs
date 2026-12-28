@@ -19,6 +19,7 @@ const { ROOM_MODES } = await import("../.local/progress/src/modes.js");
 const { ownBattlefield } = await import("../.local/progress/src/roomSnapshot.js");
 const { createState, step } = await import("../.local/progress/src/simulation.js");
 const { checkClassicProgress } = await import("./classicProgress.mjs");
+const { checkCampaignProgress } = await import("./campaignProgress.mjs");
 const { legacyDefense } = await import("../tests/fixtures.js");
 const invalidShieldTicks = [-1, STAR_SHIELD_TICKS + 1, 1.5, "1", null];
 
@@ -305,4 +306,5 @@ checkRoomShieldSnapshots();
 await checkCloudProgress();
 await checkProtection();
 await checkLateWritesAndCompletion();
-console.log("Classic and legacy solo checkpoints, room snapshots, deterministic replay and hosted sync verified.");
+await checkCampaignProgress({ fixture, hostStore, localStore });
+console.log("Campaign, classic and legacy solo checkpoints, room snapshots, deterministic replay and hosted sync verified.");

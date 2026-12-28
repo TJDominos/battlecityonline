@@ -2,7 +2,8 @@ import type { GameResult, GameServer, MatchConfig, TickContext } from "#server-s
 import { HZ } from "../src/model.js";
 import type { Input, RoomMode, Seat, State } from "../src/model.js";
 import { ROOM_MODES, seatsFor, teamFor } from "../src/modes.js";
-import { createState, step } from "../src/simulation.js";
+import { createCampaign, step } from "../src/simulation.js";
+import { DEFAULT_PACK } from "../src/stages.js";
 
 export { ROOM_MODES };
 
@@ -40,7 +41,7 @@ function initialize(mode: RoomMode, config: MatchConfig): { state: RoomState; jo
     throw new Error("The match needs the configured number of distinct admitted players.");
   }
   const seats = Object.fromEntries(roster.map((seat, index) => [seat, config.players[index]]));
-  return { state: { battlefield: createState(mode, matchSeed(config)), seats }, joinable: false };
+  return { state: { battlefield: createCampaign(mode, matchSeed(config)), seats }, joinable: false };
 }
 
 function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input> {
@@ -91,6 +92,9 @@ export function roomGame(mode: RoomMode): GameServer<RoomState> {
     }),
     init: config => initialize(mode, config),
     tick(ctx, state) {
+      if (state.battlefield.campaign && state.battlefield.campaign.pack !== DEFAULT_PACK) {
+        throw new Error("The host supplied a stage pack that is unavailable in rooms.");
+      }
       if (state.battlefield.mode !== mode || (state.battlefield.phase === "playing"
         && ctx.tick !== state.battlefield.tick + 1)) {
         throw new Error("The host supplied state for a different mode or a non-contiguous simulation tick.");
@@ -98,7 +102,8 @@ export function roomGame(mode: RoomMode): GameServer<RoomState> {
       const battlefield = step(state.battlefield, currentInputs(ctx, state));
       return {
         state: { ...state, battlefield },
-        persist: battlefield.phase !== "playing" || ctx.tick % checkpointInterval === 0,
+        persist: battlefield.phase !== "playing" || ctx.tick % checkpointInterval === 0
+          || battlefield.campaign?.startTick === battlefield.tick,
         joinable: false,
       };
     },

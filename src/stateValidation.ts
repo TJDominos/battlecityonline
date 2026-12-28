@@ -1,11 +1,13 @@
 import { DIRECTIONS } from "./arena.js";
+import { campaignDefense } from "./campaignValidation.js";
 import { CLASSIC_LEVELS, FREEZE_TICKS, HELMET_TICKS, SHOVEL_TICKS, defenseCount } from "./classic.js";
 import { MAX_TRANSIENTS, allowedKeys, classicDefense, classicEnemyCapacity, denseArray } from "./classicValidation.js";
 import {
   CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE,
 } from "./model.js";
-import type { ClassicDefense, Mode, State } from "./model.js";
+import type { Campaign, ClassicDefense, Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
+import { STAGE_BREAK_TICKS, STAGE_COUNT } from "./stages.js";
 
 const MAX_UINT32 = 0xffff_ffff;
 
@@ -102,10 +104,19 @@ function classicArrays(value: Record<string, unknown>, mode: Mode): boolean {
     && denseArray(value.bullets, MAX_TRANSIENTS) && denseArray(value.effects, MAX_TRANSIENTS);
 }
 
-export function isBattlefield(value: unknown, mode: Mode): value is State {
+function campaignFields(value: unknown): value is Campaign {
+  return isRecord(value) && allowedKeys(value, ["stage", "startTick", "startScore", "advanceTicks", "pack"])
+    && isInteger(value.stage, 1, STAGE_COUNT) && typeof value.pack === "string"
+    && isInteger(value.startTick) && isInteger(value.startScore)
+    && isInteger(value.advanceTicks, 0, STAGE_BREAK_TICKS);
+}
+
+export function isBattlefield(value: unknown, mode: Mode, allowLocalCampaign = false): value is State {
   if (!isRecord(value)) return false;
-  if (!("classic" in value)) return battlefieldShape(value, mode, false);
+  if (!("classic" in value)) return !("campaign" in value) && battlefieldShape(value, mode, false);
   const { classic } = value;
-  return !isVersus(mode) && classicCounters(classic, mode) && classicArrays(value, mode)
-    && battlefieldShape(value, mode, true) && classicDefense(value, classic);
+  if (isVersus(mode) || !classicCounters(classic, mode) || !classicArrays(value, mode)
+    || !battlefieldShape(value, mode, true)) return false;
+  if (!("campaign" in value)) return classicDefense(value, classic);
+  return campaignFields(value.campaign) && campaignDefense(value, classic, value.campaign, allowLocalCampaign);
 }

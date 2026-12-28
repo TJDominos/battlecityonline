@@ -66,8 +66,8 @@ export const FIRST_CARRIER_ROUTE = "....LLLUUURUUUULU.RUUURRUUURUUUDUR.L.L";
 const REPLAY_DIRECTIONS = { ".": null, U: "up", D: "down", L: "left", R: "right" };
 const ROUTE_TICKS = 8;
 
-export function* soloFrames(seed, route = SOLO_VICTORY_ROUTE) {
-  let state = createState("solo", seed);
+export function* soloFrames(seed, route = SOLO_VICTORY_ROUTE, initial = createState("solo", seed)) {
+  let state = initial;
   for (const key of route) {
     const dir = REPLAY_DIRECTIONS[key];
     for (let frame = 0; frame < ROUTE_TICKS; frame++) {
