@@ -6,6 +6,14 @@
 - [x] 1v1 and 2v2 base battles with friendly fire disabled and unlimited respawns.
 - [x] Local room isolation, player controls, reconnect, results and rematches in separate browser profiles.
 
+## Battle tuning and player integration
+
+- [x] Protected bases, mirrored flank attacks and equal routes to one random center pickup.
+- [x] Three tank levels, single-hit armor and six-second rapid fire in the shared simulation.
+- [x] Phone and tablet layouts, two-thumb input and keyboard tap handling.
+- [x] Solo checkpoints, restore after reload, sound controls and fullscreen handling.
+- [x] Runtime SDK communication with a local test host and [control metadata](controls.json) for the game profile.
+
 The local test server supports one concurrent match per room mode.
 Automated playthroughs cover a four-player win and victories for both
 teams on the symmetric battle map. Hosted account and room validation
