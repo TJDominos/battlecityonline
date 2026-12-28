@@ -1,41 +1,34 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
 import { checkThumbReach, controlPoint } from "./feedback.mjs";
+import { checkWidth, modeButton, reachControl } from "./openLanding.mjs";
 import { observe } from "./profile.mjs";
 import { tank } from "./openProfiles.mjs";
 
 export const evidence = ".local/campaign";
 
-export function capture(profile, name) {
+export function capture(profile, name, fullPage = false) {
   const { width, height } = profile.viewport;
-  return profile.page.screenshot({ path: `${evidence}/open-${name}-${width}x${height}.png` });
-}
-
-async function checkWidth(page) {
-  const { visible, content } = await page.evaluate(() => ({
-    visible: document.documentElement.clientWidth,
-    content: document.documentElement.scrollWidth,
-  }));
-  assert.ok(content <= visible, "No horizontal overflow");
+  return profile.page.screenshot({ path: `${evidence}/open-${name}-${width}x${height}.png`, fullPage });
 }
 
 export async function captureTitle(profile) {
   await checkWidth(profile.page);
-  await expect(profile.page.locator("#open-lobby")).toBeInViewport();
-  await capture(profile, "title");
+  await reachControl(profile.page.locator("#open-lobby"));
+  await capture(profile, "title", true);
 }
 
 export async function captureLobby(profile) {
   const { page } = profile;
   await checkWidth(page);
   await expect(page.locator("#settings")).toBeVisible();
-  await expect(page.locator("#lobby-back")).toBeInViewport();
+  await reachControl(page.locator("#lobby-back"));
   for (const mode of ["coop", "coop4", "duel", "teams"]) {
-    const button = page.locator(`[data-queue-mode="${mode}"]`);
-    await expect(button).toBeVisible();
+    const button = modeButton(page, mode);
+    await reachControl(button);
     assert.ok(await button.evaluate(node => node.scrollWidth <= node.clientWidth), "Mode fits its tile");
   }
-  await capture(profile, "lobby");
+  await capture(profile, "lobby", true);
 }
 
 function overlaps(first, second) {

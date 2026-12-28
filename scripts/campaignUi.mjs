@@ -5,10 +5,14 @@ import { reinforcementInterval } from "../.local/tests/ai.js";
 import { defenseCount } from "../.local/tests/classic.js";
 import { POINTS_PER_ENEMY } from "../.local/tests/defense.js";
 import { createCampaign, step } from "../.local/tests/simulation.js";
-import { STAGE_BREAK_TICKS, STAGE_COUNT, stageTiles } from "../.local/tests/stages.js";
+import { STAGE_BREAK_TICKS, STAGE_COUNT, stageName, stageTiles } from "../.local/tests/stages.js";
 import { soloFrames } from "../tests/playthrough.js";
 import { startOpenRoom } from "../server/local.mjs";
 import { advanceBattle, pauseBattle, prepareClassicDriver, savedSolo, soloSlot } from "./classicPlay.mjs";
+import {
+  checkWaitingStage, checkWidth, expectConnected, expectDemo, joinButton, modeButton,
+  reachControl, roomLabel, selectOnlineStage, stageLabel, waitingRow,
+} from "./openLanding.mjs";
 
 const desktop = { width: 1366, height: 768 };
 const mobile = { width: 390, height: 844 };
@@ -31,7 +35,7 @@ function track(page) {
 }
 
 async function atStage(page, stage) {
-  await expect(page.locator("#campaign-stage")).toHaveText(`Stage ${String(stage).padStart(2, "0")} / 35`);
+  await expect(page.locator("#campaign-stage")).toHaveText(`${stageLabel(stage)} / ${STAGE_COUNT}`);
 }
 
 async function preparedPage(browser, origin, state) {
@@ -44,7 +48,9 @@ async function preparedPage(browser, origin, state) {
     }, { key: soloSlot, save });
   }
   await page.goto(origin);
-  await expect(page.locator("#arena canvas")).toBeVisible();
+  await expect(page.locator("#lobby")).toBeVisible();
+  await expect(page.locator("#arena canvas")).toHaveAttribute("role", "img");
+  await expect(page.locator("#arena canvas")).toBeHidden();
   await pauseBattle(page);
   return page;
 }
@@ -134,7 +140,8 @@ async function checkLocalPack(browser, origin) {
   const page = await preparedPage(browser, origin);
   const log = track(page);
   try {
-    await expect(page.locator("#mode-buttons button:visible")).toHaveText(["Solo", "Local co-op", "Online lobby ›"]);
+    await expect(page.locator("#mode-buttons button:visible")).toHaveText(["Solo", "Local co-op", "Map editor ›"]);
+    await expect(page.locator("#open-lobby")).toBeVisible();
     await page.locator("#settings summary").click();
     await upload(page, "{");
     await expect(page.locator("#stage-pack-status")).toHaveText("Choose a valid JSON stage pack.");
@@ -167,22 +174,66 @@ async function checkLocalPack(browser, origin) {
 
 async function connect(page, origin) {
   await page.goto(origin);
+  await expectDemo(page);
   await page.locator("#open-lobby").click();
   await expect(page.locator("#lobby")).toBeVisible();
-  await expect(page.locator("#lobby-connection")).toHaveAttribute("data-connection", "connected");
+  await expectConnected(page);
   await expect(page.locator("#arena")).toBeHidden();
 }
 
 async function captureLayout(page, viewport, label = "lobby") {
   await page.setViewportSize(viewport);
-  const dims = await page.locator("main").evaluate(() => ({
-    width: document.documentElement.clientWidth, content: document.documentElement.scrollWidth,
-    height: document.body.scrollHeight,
-  }));
-  assert.ok(dims.width >= dims.content && dims.height <= viewport.height, JSON.stringify({ viewport, dims }));
-  await expect(page.locator("#lobby-back")).toBeInViewport({ ratio: 1 });
-  await expect(page.locator("[data-queue-mode]").last()).toBeInViewport({ ratio: 1 });
-  await page.screenshot({ path: `.local/campaign-${label}-${viewport.width}x${viewport.height}.png` });
+  await checkWidth(page);
+  await reachControl(page.locator("#lobby-back"), label !== "queued");
+  await reachControl(page.locator("[data-queue-mode]").last(), label !== "queued");
+  await page.screenshot({ path: `.local/campaign-${label}-${viewport.width}x${viewport.height}.png`, fullPage: true });
+}
+
+async function createFixedRoom(host, observer, stage, pilot) {
+  await selectOnlineStage(host, stage);
+  await modeButton(host, "coop").click();
+  const own = host.locator("#lobby-waiting li").filter({ hasText: "Your room" });
+  await expect(own).toHaveCount(1);
+  const id = await own.getAttribute("data-table");
+  assert.match(id, /^table-\d+$/);
+  await expect(own.locator("[data-join-table]")).toHaveCount(0);
+  await checkWaitingStage(observer, id, stage);
+  const other = waitingRow(observer, id);
+  await expect(other.locator("b")).toHaveText("Room co-op · " + roomLabel(id));
+  await expect(other).toContainText("1/2 · Waiting");
+  await expect(other.locator("small")).toHaveText(pilot);
+  await expect(host.locator("#lobby-queue")).toContainText(/\d+s remaining/);
+  return id;
+}
+
+async function checkFixedRooms(first, second) {
+  const firstRoom = await createFixedRoom(first, second, 7, "Pilot 01");
+  await captureLayout(first, desktop, "queued");
+  for (const viewport of [mobile, landscape, ...tablets]) await captureLayout(second, viewport);
+  await first.locator("#lobby-cancel").click();
+  await expect(first.locator("#lobby-feedback")).toHaveText("Queue canceled.");
+  await expect(waitingRow(second, firstRoom)).toHaveCount(0);
+  await captureLayout(first, desktop);
+
+  const selected = await createFixedRoom(second, first, 7, "Pilot 02");
+  const mismatch = await createFixedRoom(first, second, 15, "Pilot 01");
+  assert.notEqual(mismatch, selected, "A different chosen stage gets its own waiting room");
+  await expect(second.locator("#lobby-waiting li")).toHaveCount(2);
+  await expect(second.locator("#lobby-roster")).toContainText("Waiting · Room co-op");
+  await expect(joinButton(first, selected)).toBeDisabled();
+  await expect(joinButton(second, mismatch)).toBeDisabled();
+  await captureLayout(second, landscape, "queued");
+  await reachControl(second.locator("#lobby-cancel"));
+
+  await first.locator("#lobby-cancel").click();
+  await expect(waitingRow(second, mismatch)).toHaveCount(0);
+  await expect(joinButton(first, selected)).toBeEnabled();
+  await joinButton(first, selected).click();
+  for (const page of [first, second]) {
+    await expect(page.locator("main")).toHaveAttribute("data-table", selected);
+    await atStage(page, 7);
+    await expect(page.locator("#open-match-title")).toHaveText(`${roomLabel(selected)} · In match · 2/2`);
+  }
 }
 
 async function checkTables(first, second, origin) {
@@ -191,43 +242,22 @@ async function checkTables(first, second, origin) {
   await expect(first.locator("#lobby-online")).toHaveText("2");
   await expect(first.locator("#lobby-roster")).toContainText("Pilot 01 · You");
   await expect(first.locator("#lobby-roster")).toContainText("Pilot 02");
-  await first.locator('[data-queue-mode="coop"]').click();
-  await expect(second.locator("#lobby-waiting")).toContainText("1/2 · Waiting");
-  await expect(first.locator("#lobby-queue")).toContainText(/\d+s remaining/);
-  await captureLayout(first, desktop);
-  for (const viewport of [mobile, landscape, ...tablets]) await captureLayout(second, viewport);
-  await second.setViewportSize(mobile);
-  await first.locator("#lobby-cancel").click();
-  await expect(first.locator("#lobby-feedback")).toHaveText("Queue canceled.");
-  await expect(second.locator("#lobby-waiting li")).toHaveCount(0);
-  await second.locator('[data-queue-mode="coop"]').click();
-  await expect(first.locator("#lobby-waiting")).toContainText("1/2 · Waiting");
-  const table = await first.locator("#lobby-waiting li").getAttribute("data-table");
-  assert.match(table, /^table-\d+$/);
-  const room = "Room " + table.slice(6).padStart(2, "0");
-  await expect(first.locator("#lobby-waiting b")).toHaveText("Room co-op · " + room);
-  await captureLayout(second, landscape, "queued");
-  await expect(second.locator("#lobby-cancel")).toBeInViewport({ ratio: 1 });
-  await first.locator('[data-queue-mode="coop"]').click();
-  for (const page of [first, second]) {
-    await expect(page.locator("main")).toHaveAttribute("data-table", table);
-    await atStage(page, 1);
-    await expect(page.locator("#open-match-title")).toHaveText(`${room} · In match · 2/2`);
-  }
+  await expect(second.locator("#lobby-roster")).toContainText("Pilot 02 · You");
+  await checkFixedRooms(first, second);
   await first.locator("#open-match-title").click();
   await expect(first.locator("#open-match-pilots")).toContainText("Amber · Online");
   await expect(first.locator("#open-match-pilots")).toContainText("Cyan · Online");
-  await checkMatchTouch(second);
+  await checkMatchTouch(second, 7);
 }
 
-async function checkMatchTouch(page) {
+async function checkMatchTouch(page, stage) {
   const details = page.locator("#open-match-title");
   const menu = page.locator("#menu");
   const fire = page.getByRole("button", { name: "Fire", exact: true });
   await expect(menu).toBeInViewport({ ratio: 1 });
-  const stageName = page.locator("#field-name");
-  await expect(stageName).toHaveText("Ironwood Depot");
-  assert.ok(await stageName.evaluate(name => name.scrollWidth <= name.clientWidth), "The stage name fits in landscape");
+  const field = page.locator("#field-name");
+  await expect(field).toHaveText(stageName(stage));
+  assert.ok(await field.evaluate(name => name.scrollWidth <= name.clientWidth), "The stage name fits in landscape");
   await details.tap();
   await expect(page.locator("#open-match-pilots")).toBeVisible();
   await expect(fire).toBeInViewport({ ratio: 1 });
@@ -240,12 +270,13 @@ async function checkMatchTouch(page) {
   await page.setViewportSize(mobile);
 }
 
-async function checkReconnect(first, second, origin) {
+async function checkReconnect(first, second, origin, logs) {
   const context = second.context();
   await second.close();
   await expect(first.locator("#room-status")).toContainText(/reconnect · \d+s/);
   await expect(first.locator("#open-match-title")).toContainText("Paused · 1/2");
   const resumed = await context.newPage();
+  logs.push(track(resumed));
   await resumed.goto(origin);
   await resumed.locator("#open-lobby").click();
   await expect(resumed.locator("#open-match-title")).toContainText("In match · 2/2");
@@ -255,12 +286,33 @@ async function checkReconnect(first, second, origin) {
   await expect(resumed.locator("#mission-text")).toHaveText("A pilot left the match.");
   await expect(resumed.locator("#open-rematch")).toBeEnabled();
   await resumed.locator("#open-rematch").click();
-  await expect(resumed.locator("#lobby-queue")).toContainText("Room co-op");
+  await expect(resumed.locator("#lobby-queue")).toContainText("Room co-op · Stage 07");
   await resumed.locator("#lobby-cancel").click();
   await first.locator("#menu").click();
   await expect(first.locator("#lobby")).toBeVisible();
-  await first.locator("#lobby-back").click();
   await expect(first.locator("#solo")).toBeFocused();
+  await first.locator("#lobby-back").click();
+  await expectDemo(first);
+  return resumed;
+}
+
+async function checkRandomRoom(host, guest) {
+  await host.locator("#online-stage-random").check();
+  await modeButton(host, "coop").click();
+  const row = guest.locator("#lobby-waiting li");
+  await expect(row).toHaveCount(1);
+  const id = await row.getAttribute("data-table");
+  assert.match(id, /^table-\d+$/);
+  const stage = Number((await row.innerText()).match(/Stage (\d+)/)?.[1]);
+  assert.ok(stage >= 1 && stage <= STAGE_COUNT, "Server picked a built-in stage");
+  await checkWaitingStage(guest, id, stage);
+  await expect(row.locator("small")).toHaveText("Pilot 01");
+  await joinButton(guest, id).tap();
+  for (const page of [host, guest]) {
+    await expect(page.locator("main")).toHaveAttribute("data-table", id);
+    await atStage(page, stage);
+    await expect(page.locator("#field-name")).toHaveText(stageName(stage));
+  }
 }
 
 async function checkLobby(browser, origin) {
@@ -270,7 +322,8 @@ async function checkLobby(browser, origin) {
   const logs = [track(first), track(second)];
   try {
     await checkTables(first, second, origin);
-    await checkReconnect(first, second, origin);
+    const resumed = await checkReconnect(first, second, origin, logs);
+    await checkRandomRoom(first, resumed);
     for (const log of logs) assert.deepEqual(log.errors, []);
   } finally {
     await first.close();
@@ -280,13 +333,17 @@ async function checkLobby(browser, origin) {
 
 await mkdir(".local", { recursive: true });
 const host = await startOpenRoom();
-const browser = await chromium.launch();
+let browser;
 try {
+  browser = await chromium.launch();
   await checkLobby(browser, host.origin);
   await checkCampaign(browser, host.origin);
   await checkLocalPack(browser, host.origin);
-  console.log("Campaign stage, save/restore, pack activation, Open Room lifecycle and five viewport sizes passed.");
+  console.log("Campaign saves and pack activation, fixed and random Open Room stages, reconnect and five viewports passed.");
 } finally {
-  await browser.close();
-  await host.close();
+  try {
+    await browser?.close();
+  } finally {
+    await host.close();
+  }
 }

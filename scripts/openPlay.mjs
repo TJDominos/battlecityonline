@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import { AMBER, colorCenter } from "./feedback.mjs";
+import { DEFAULT_PACK } from "../.local/tests/stages.js";
 import { startOpenRoom } from "../server/local.mjs";
+import { AMBER, colorCenter } from "./feedback.mjs";
+import { checkStageGallery, expectDemo } from "./openLanding.mjs";
 import {
   checkPresence, checkSeats, createProfile, enterLobby, leaveMatch, legacyView,
   queue, returnToLobby, startTable, table, tank, view, viewports, waiting,
@@ -13,7 +15,11 @@ import { driveBaseAttack, retreatToFlanks } from "./upgrade.mjs";
 
 async function checkOptIn(profiles) {
   const { page } = profiles[0];
-  for (const profile of profiles) await captureTitle(profile);
+  for (const profile of profiles) {
+    await expectDemo(profile.page);
+    await captureTitle(profile);
+  }
+  await checkStageGallery(profiles[2].page, 7);
   for (const mode of ["solo", "coop"]) {
     await page.locator("#" + mode).click();
     await expect(page.locator("main")).toHaveAttribute("data-mode", mode);
@@ -136,7 +142,7 @@ async function checkDuels(local, [first, second, third, fourth, observer]) {
 
 async function checkDefense([first, second, third, fourth, observer]) {
   const duelTick = table(third).battlefield.tick;
-  await startTable([first, second], observer, "coop");
+  await startTable([first, second], observer, "coop", 1);
   await observe(() => table(third)?.battlefield.tick).toBeGreaterThan(duelTick);
   assert.equal(table(third).mode, "duel");
   assert.equal(table(third).result, undefined);
@@ -145,7 +151,7 @@ async function checkDefense([first, second, third, fourth, observer]) {
   for (const profile of [first, second]) {
     await expect(profile.page.locator("#campaign-stage")).toContainText("01 / 35");
     assert.equal(table(profile).battlefield.campaign.stage, 1);
-    assert.equal(table(profile).battlefield.campaign.pack, "ironwood-v1");
+    assert.equal(table(profile).battlefield.campaign.pack, DEFAULT_PACK);
     await checkMatchLayout(profile);
   }
   await checkTouchBattle(second, first, "p2");
@@ -168,7 +174,7 @@ async function checkDefense([first, second, third, fourth, observer]) {
 
 async function checkFourSeatModes(profiles) {
   const [observer, ...players] = profiles;
-  await startTable(players, observer, "coop4");
+  await startTable(players, observer, "coop4", 1);
   for (const profile of players) {
     await expect(profile.page.locator("#campaign-stage")).toContainText("01 / 35");
     await expect(profile.page.locator("#enemies")).toHaveText("24");
@@ -214,8 +220,11 @@ async function checkCapacity(browser, origin, active) {
     await extra.page.locator("#open-lobby").click();
     const state = extra.page.locator("#lobby-connection");
     await expect(state).toHaveAttribute("data-connection", "error");
-    await expect(state).toContainText(/all 16 seats are reserved|room is full/i);
-    await expect(state).toContainText(/20 seconds after everyone leaves/i);
+    const notice = extra.page.locator("#lobby-feedback");
+    await expect(notice).toContainText(/all 16 seats are reserved|room is full/i);
+    await expect(notice).toContainText(/20 seconds after everyone leaves/i);
+    await expect(extra.page.locator("#lobby-roster")).toBeEmpty();
+    await expect(extra.page.locator("#lobby-empty-pilots")).toHaveText("Open Room presence unavailable.");
     await expect(extra.page.locator("#lobby-retry")).toBeVisible();
     await capture(extra, "capacity");
   } finally {
@@ -244,6 +253,7 @@ async function run(browser, local) {
     await checkCapacity(browser, local.origin, profiles.length);
     await observer.page.locator("#lobby-back").click();
     await expect(observer.page.locator("#open-lobby")).toBeVisible();
+    await expectDemo(observer.page);
     await expect(first.page.locator("#lobby-online")).toHaveText("4");
     for (const profile of profiles) assert.deepEqual(profile.errors, []);
   } finally {

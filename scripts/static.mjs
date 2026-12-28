@@ -6,6 +6,7 @@ import {
   advanceBattle, collectClassicStar, pauseBattle, prepareClassicDriver, saveSolo, startClassicSolo,
 } from "./classicPlay.mjs";
 import { AMBER, CYAN, colorCenter } from "./feedback.mjs";
+import { checkStageGallery, expectDemo, modeButton } from "./openLanding.mjs";
 import { hold } from "./profile.mjs";
 
 const desktop = { width: 1280, height: 720 };
@@ -17,9 +18,10 @@ async function openProbe(browser, origin) {
   await context.route("**/*", route => {
     const request = route.request();
     const url = new URL(request.url());
-    const allowed = request.method() === "GET" && url.origin === origin
-      && (url.pathname === "/" || url.pathname.startsWith("/assets/"));
-    requests.push({ path: url.pathname, type: request.resourceType(), allowed });
+    const type = request.resourceType();
+    const allowed = request.method() === "GET" && url.origin === origin && (type === "document"
+      ? url.pathname === "/" : !["fetch", "xhr"].includes(type) && url.pathname.startsWith("/assets/"));
+    requests.push({ path: url.pathname, type, allowed });
     return allowed ? route.continue() : route.abort();
   });
   await context.routeWebSocket("**/*", socket => {
@@ -34,20 +36,31 @@ async function openProbe(browser, origin) {
 
 async function ready(probe, origin, resumed = false) {
   await probe.page.goto(origin);
-  await expect(probe.page.locator("#arena canvas")).toBeVisible();
+  await expect(probe.page.locator("#lobby")).toBeVisible();
+  await expect(probe.page.locator("#arena canvas")).toBeHidden();
+  await expectDemo(probe.page);
   await expect(probe.page.locator("#room-status")).toBeHidden();
   await expect(probe.page.locator("main")).toHaveAttribute("data-seat", "");
   const continueButton = probe.page.locator("#continue-solo");
   if (resumed) await expect(continueButton).toBeVisible();
   else await expect(continueButton).toBeHidden();
-  assert.deepEqual(await probe.page.locator("#mode-buttons button:visible:not(#continue-solo)").allTextContents(),
-    ["Solo", "Local co-op", "Room co-op"]);
+  await expect(probe.page.locator("#mode-buttons button:visible:not(#continue-solo)"))
+    .toHaveText(["Solo", "Local co-op", "Map editor ›"]);
   const loaded = probe.requests.splice(0);
-  assert.ok(loaded.some(request => request.path === "/"));
+  assert.equal(loaded.filter(request => request.type === "document" && request.path === "/").length, 1);
   assert.ok(loaded.some(request => request.path.startsWith("/assets/")));
   assert.ok(loaded.every(request => request.allowed && !["fetch", "xhr"].includes(request.type)));
   assert.deepEqual(probe.sockets, []);
   console.log("Standalone production load", loaded);
+}
+
+async function checkOfflineHome(page) {
+  await expect(page.locator("#open-lobby")).toBeHidden();
+  await expect(page.locator("#lobby-connection")).toHaveText("Offline");
+  await expect(page.locator("#lobby-feedback")).toHaveText("Connect through an Open Room host to play online.");
+  for (const mode of ["coop", "coop4", "duel", "teams"]) await expect(modeButton(page, mode)).toBeDisabled();
+  await expect(page.locator("main")).toHaveAttribute("data-seat", "");
+  await expectDemo(page);
 }
 
 async function finishCoop(page) {
@@ -68,6 +81,13 @@ async function verifyOffline(probe, origin) {
   const { context, page, requests, sockets, errors } = probe;
   await ready(probe, origin);
   await context.setOffline(true);
+  await checkOfflineHome(page);
+  await checkStageGallery(page, 2);
+  await page.locator("#stage-prev").click();
+  await page.locator("#show-rules").click();
+  await expect(page.locator("#rules-dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("#show-rules")).toBeFocused();
   await startClassicSolo(page);
   await collectClassicStar(page);
   const saved = await saveSolo(page, localSave);
@@ -89,10 +109,7 @@ async function verifyOffline(probe, origin) {
   }).toBeLessThan(5);
   await pauseBattle(page);
   await finishCoop(page);
-  await page.locator("#room").click();
-  await expect(page.locator("#room-status"))
-    .toContainText("Open the RandSeed game page or start the local room server.");
-  await expect(page.locator("main")).toHaveAttribute("data-seat", "");
+  await checkOfflineHome(page);
   assert.deepEqual({ requests, sockets, errors }, { requests: [], sockets: [], errors: [] });
   console.log("Offline solo, saved progress, resume and local co-op completed with zero network attempts.");
 }

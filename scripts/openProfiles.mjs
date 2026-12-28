@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
+import { checkWaitingStage, expectConnected, joinButton, modeButton, roomLabel, selectOnlineStage, waitingRow } from "./openLanding.mjs";
 import { observe, tank as profileTank } from "./profile.mjs";
 
 export const viewports = [
@@ -18,7 +19,9 @@ export async function createProfile(browser, origin, viewport) {
     const profile = { context, page, viewport, touch, errors: [], requests: [], latest: undefined };
     watchRoom(profile, origin);
     await page.goto(origin);
-    await expect(page.getByRole("heading", { name: "Ironwood" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Tank Battle Online" })).toBeVisible();
+    await expect(page.locator("#lobby")).toBeVisible();
+    await expect(page.locator("#arena")).toBeHidden();
     return profile;
   } catch (error) {
     await context.close();
@@ -52,23 +55,17 @@ export const tank = (profile, seat) => profileTank(legacyView(profile), seat);
 
 export async function enterLobby(profile) {
   const button = profile.page.locator("#open-lobby");
-  if (profile.touch) await button.tap();
-  else await button.click();
-  await expect(profile.page.locator("#lobby-connection")).toHaveAttribute("data-connection", "connected");
+  await activate(profile, button);
+  await expectConnected(profile.page);
   await observe(() => view(profile)?.self.status).toBe("idle");
 }
 
-export function queue(profile, mode) {
-  const button = profile.page.locator(`[data-queue-mode="${mode}"]`);
+function activate(profile, button) {
   return profile.touch ? button.tap() : button.click();
 }
 
-export function roomLabel(id) {
-  return "Room " + id.slice("table-".length).padStart(2, "0");
-}
-
-function waitingRow(profile, id) {
-  return profile.page.locator(`#lobby-waiting li[data-table="${id}"]`);
+export function queue(profile, mode) {
+  return activate(profile, modeButton(profile.page, mode));
 }
 
 export async function waiting(profile, observer, mode, size, capacity) {
@@ -76,25 +73,31 @@ export async function waiting(profile, observer, mode, size, capacity) {
   const id = view(profile).self.waitingTableId;
   assert.match(id, /^table-[1-9][0-9]*$/);
   await expect(profile.page.locator("#lobby-queue")).toContainText(roomLabel(id));
-  const row = waitingRow(observer, id);
+  const row = waitingRow(observer.page, id);
   await expect(row).toContainText(roomLabel(id));
   await expect(row).toContainText(`${size}/${capacity} · Waiting`);
   await expect(row).toContainText(view(profile).self.alias);
   return id;
 }
 
-export async function startTable(profiles, watcher, mode) {
+export async function startTable(profiles, watcher, mode, stage) {
   const [first, ...others] = profiles;
   const capacity = profiles.length;
+  if (stage !== undefined) await selectOnlineStage(first.page, stage);
   await queue(first, mode);
   const id = await waiting(first, watcher, mode, 1, capacity);
+  if (stage !== undefined) {
+    await checkWaitingStage(watcher.page, id, stage);
+    await expect(joinButton(first.page, id)).toHaveCount(0);
+  }
   for (const [index, client] of others.entries()) {
-    await queue(client, mode);
+    if (stage === undefined) await queue(client, mode);
+    else await activate(client, joinButton(client.page, id));
     const seats = index + 2;
     if (seats < capacity) assert.equal(await waiting(client, watcher, mode, seats, capacity), id);
   }
   await checkSeats(profiles, mode, id);
-  await expect(waitingRow(watcher, id)).toHaveCount(0);
+  await expect(waitingRow(watcher.page, id)).toHaveCount(0);
   return id;
 }
 
@@ -117,12 +120,14 @@ export async function checkPresence(profiles) {
   const count = profiles.length;
   for (const profile of profiles) {
     const { page } = profile;
+    await expectConnected(page);
     await expect(page.locator("#lobby-online")).toHaveText(String(count));
     await expect(page.locator("#lobby-roster li")).toHaveCount(count);
     const name = view(profile).self.alias;
     assert.match(name, /^Pilot [0-9]{2}$/);
     await expect(page.locator("#lobby-roster b").filter({ hasText: "· You" })).toHaveText(name + " · You");
   }
+  assert.equal(new Set(profiles.map(profile => view(profile).self.alias)).size, count);
   assert.equal(new Set(profiles.map(profile => profile.latest.matchId)).size, 1);
 }
 
