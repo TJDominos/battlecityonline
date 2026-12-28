@@ -1,0 +1,13 @@
+[
+  { "key": "WASD / Arrow keys", "action": "Move your tank in Solo or any online room." },
+  { "key": "Space / Enter", "action": "Fire in Solo or any online room. Hold for repeated shots." },
+  { "key": "WASD + Space", "action": "Move and fire as Amber in shared-keyboard local co-op." },
+  { "key": "Arrow keys + Enter", "action": "Move and fire as Cyan in shared-keyboard local co-op." },
+  { "key": "Touch directions + Fire", "action": "Hold a direction and Fire together. Local co-op has two sets of controls." },
+  { "key": "Solo / Local co-op / Online co-op", "action": "Defend the depot and clear the enemy tanks. Online co-op supports two or four players." },
+  { "key": "1v1 / 2v2", "action": "Destroy the rival base. In 2v2, work with a teammate." },
+  { "key": "Center pickup", "action": "Contest one random pickup at the center in 1v1 and 2v2." },
+  { "key": "Star", "action": "Drive over it to upgrade firing speed. At level three, it gives a rapid-fire boost." },
+  { "key": "Armor", "action": "Drive over it to absorb one incoming hit." },
+  { "key": "Rapid", "action": "Drive over it for a temporary rapid-fire boost." }
+]
