@@ -1,0 +1,269 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { test } from "node:test";
+import { createGameServer } from "#server-sdk";
+import { openGame, isLobbyInput } from "../.local/host/server/openRoom.js";
+import {
+  OPEN_CAPACITY, QUEUE_TIMEOUT_TICKS, RECONNECT_GRACE_TICKS,
+} from "../.local/host/src/lobbyContract.js";
+import { HZ } from "../.local/host/src/model.js";
+
+const [a, b, c, d, e, f] = ["actor-a", "actor-b", "actor-c", "actor-d", "actor-e", "actor-f"];
+const roomId = "internal-room-match";
+const secretSeed = "ab".repeat(32);
+const config = players => ({
+  gameId: "ironwood-test", matchId: roomId, matchSeq: 1, players, options: { randomSeed: secretSeed },
+});
+const context = (tick, inputs = []) => ({ tick, inputs, elapsedSeconds: tick / HZ });
+
+class Domain {
+  constructor(players) {
+    this.game = openGame();
+    this.active = players;
+    this.current = this.game.init(config(players));
+  }
+
+  view(id = a) {
+    return this.current.playerViews[id];
+  }
+
+  intent(id, type, fields = {}) {
+    return { playerId: id, data: { type, revision: this.view(id).self.revision, ...fields } };
+  }
+
+  battle(id, seq = 0, fields = {}) {
+    const { id: tableId, mode } = this.view(id).table;
+    return this.intent(id, "battle", { tableId, mode, input: { dir: "up", fire: true, seq, fireSeq: 0 }, ...fields });
+  }
+
+  queue(id, mode = "duel") {
+    return this.intent(id, "queue", { mode });
+  }
+
+  async step(...inputs) {
+    const state = this.current.state;
+    this.current = await this.game.tick(context(state.tick + 1, inputs), state, this.active);
+  }
+
+  async elapse(ticks) {
+    for (let tick = 0; tick < ticks; tick += 1) await this.step();
+  }
+
+  leave(id) {
+    this.active = this.active.filter(player => player !== id);
+    this.current = this.game.onPlayerLeave(id, this.current.state, this.active);
+  }
+
+  join(id) {
+    if (!this.active.includes(id)) this.active = [...this.active, id];
+    this.current = this.game.onPlayerJoin(id, this.current.state, this.active);
+  }
+}
+
+test("waiting rooms use FIFO seats, preserve identity at launch, and support parallel same-mode matches", async () => {
+  const room = new Domain([a, b, c, d, e]);
+  await room.step(room.queue(c));
+  const first = room.view(e).waitingRooms[0];
+  assert.deepEqual(first, {
+    id: "table-1", mode: "duel", participants: [{ alias: "Pilot 03", online: true }], capacity: 2,
+  });
+  const queued = room.view(c).self;
+  assert.equal(queued.waitingTableId, first.id);
+  assert.equal(queued.queueTicks, QUEUE_TIMEOUT_TICKS);
+  assert.equal(room.view(e).queueCounts.duel, 1);
+  const before = room.current.state;
+  await room.step(room.queue(a), room.queue(b), room.queue(d));
+  const firstTable = room.view(c).table;
+  const secondTable = room.view(b).table;
+  assert.equal(firstTable.id, first.id);
+  assert.notEqual(secondTable.id, firstTable.id);
+  assert.equal(room.view(a).table.seat, "p2");
+  assert.equal(secondTable.seat, "p1");
+  assert.equal(room.view(d).table.seat, "p2");
+  assert.deepEqual(firstTable.participants, [
+    { alias: "Pilot 03", online: true, seat: "p1" },
+    { alias: "Pilot 01", online: true, seat: "p2" },
+  ]);
+  assert.equal(room.view(e).waitingRooms.length, 0);
+  assert.equal(room.view(e).table, undefined);
+  assert.equal(room.view(c).table.battlefield.tick, 0);
+  assert(!JSON.stringify(room.view(c)).includes(secondTable.id));
+  assert(!JSON.stringify(room.current.playerViews).includes(secretSeed));
+  assert(!JSON.stringify(room.current.playerViews).includes(roomId));
+  assert.equal(room.view(c).table.battlefield.seed, 0);
+  assert.deepEqual(room.view(e).roster.map(member => member.playerId), [a, b, c, d, e]);
+  assert.deepEqual(before.tables[0].players, [c]);
+});
+
+test("four distinct players start a private table and duplicate or malformed commands cannot fill one", async () => {
+  const room = new Domain([a, b, c, d, e, f]);
+  const duplicate = room.queue(a, "coop4");
+  await room.step(duplicate, duplicate, room.queue(b, "coop4"), room.queue(c, "coop4"));
+  assert.equal(room.view(f).queueCounts.coop4, 3);
+  assert.equal(room.view(f).waitingRooms[0].capacity, 4);
+  const badMode = room.queue(d, "solo");
+  const spoof = room.intent(e, "queue", { mode: "coop4", playerId: d });
+  const untrusted = { playerId: "unknown-actor", data: room.queue(f, "coop4").data };
+  const guarded = { ...room.queue(d, "coop4"), actionId: "unexpected-action" };
+  assert(!isLobbyInput(spoof.data));
+  assert(!isLobbyInput(badMode.data));
+  await room.step(duplicate, badMode, spoof, untrusted, guarded);
+  assert.equal(room.view(f).queueCounts.coop4, 3);
+  assert.equal(room.view(f).table, undefined);
+  await room.step(room.queue(d, "coop4"));
+  assert.equal(room.view(d).table.seat, "p4");
+  assert.equal(room.view(d).table.participants.length, 4);
+  assert.equal(room.view(f).table, undefined);
+});
+
+test("queue cancellation, departure and timeout remove abandoned waiting rooms", async () => {
+  const room = new Domain([a, b, c]);
+  await room.step(room.queue(a, "teams"), room.queue(b, "teams"));
+  const old = room.view(a).self.waitingTableId;
+  const replay = room.intent(a, "cancel");
+  await room.step(replay);
+  assert.equal(room.view(a).self.status, "idle");
+  assert.equal(room.view(b).self.waitingTableId, old);
+  room.leave(b);
+  assert.deepEqual(room.view(c).waitingRooms, []);
+  assert(!Object.hasOwn(room.current.playerViews, b));
+  room.join(b);
+  assert.equal(room.view(b).self.alias, "Pilot 02");
+  assert.equal(room.view(b).self.status, "idle");
+  await room.step(room.queue(a, "teams"), replay);
+  assert.notEqual(room.view(a).self.waitingTableId, old);
+  await room.elapse(QUEUE_TIMEOUT_TICKS - 1);
+  assert.equal(room.view(a).self.queueTicks, 1);
+  await room.step();
+  assert.equal(room.view(a).self.status, "idle");
+  assert.equal(room.view(a).self.queueTicks, undefined);
+  assert.equal(room.current.state.tables.length, 0);
+});
+
+test("table inputs require the authenticated sender, current table, mode, revision and battle sequences", async () => {
+  const room = new Domain([a, b, c, d, e]);
+  await room.step(room.queue(a), room.queue(b), room.queue(c), room.queue(d));
+  const own = room.view(a).table.id;
+  const other = room.view(c).table.id;
+  const spoofed = { playerId: e, data: room.battle(a).data };
+  const malformed = room.battle(a, 15, { input: { dir: "diagonal", fire: 1, seq: 15, fireSeq: 1 } });
+  await room.step(spoofed, malformed, room.battle(a, 10, { tableId: other }),
+    room.battle(a, 11, { mode: "coop" }), room.battle(a, 12, { revision: 0 }),
+    room.battle(a, 1, { input: { dir: "up", fire: true, seq: 1, fireSeq: 1 } }));
+  const [first, second] = room.view(b).table.battlefield.players;
+  assert.equal(first.lastSeq, 1);
+  assert.equal(first.lastFireSeq, 1);
+  assert.equal(second.lastSeq, -1);
+  const targetedByWrongPlayer = room.intent(e, "leave-match", { tableId: own });
+  await room.step(room.battle(a, 1), room.battle(a, 2), targetedByWrongPlayer);
+  assert.equal(room.view(a).table.battlefield.players[0].lastSeq, 1);
+  assert.equal(room.view(a).table.result, undefined);
+  assert.equal(room.view(c).table.battlefield.players[0].lastSeq, -1);
+  assert.equal(room.view(c).table.battlefield.tick, 2);
+});
+
+test("reconnect preserves the seat, rejects stale controls and times out only the paused match", async () => {
+  const room = new Domain([a, b, c, d]);
+  await room.step(room.queue(a), room.queue(b), room.queue(c), room.queue(d));
+  const stale = room.battle(a, 12);
+  const first = room.view(a).table.id;
+  room.leave(b);
+  assert.equal(room.view(a).table.reconnectTicks, RECONNECT_GRACE_TICKS);
+  assert.equal(room.view(a).table.participants[1].online, false);
+  assert.equal(room.view(a).onlineCount, 3);
+  assert(!room.view(a).roster.some(member => member.playerId === b));
+  await room.step(stale, room.battle(c));
+  assert.equal(room.view(a).table.battlefield.tick, 0);
+  assert.equal(room.view(c).table.battlefield.tick, 1);
+  room.join(b);
+  assert.equal(room.view(b).table.id, first);
+  assert.equal(room.view(b).table.seat, "p2");
+  assert.equal(room.view(b).table.paused, false);
+  await room.step(stale, room.battle(b));
+  assert.equal(room.view(a).table.battlefield.players[0].lastSeq, -1);
+  assert.equal(room.view(a).table.battlefield.players[1].lastSeq, 0);
+  room.leave(b);
+  await room.elapse(RECONNECT_GRACE_TICKS - 1);
+  assert.equal(room.view(a).table.reconnectTicks, 1);
+  await room.step();
+  assert.equal(room.view(a).table.result.reason, "timeout");
+  assert.equal(room.view(c).table.result, undefined);
+  room.join(b);
+  assert.equal(room.view(b).table.result.reason, "timeout");
+});
+
+test("results stay private, return releases them and rematch gets a fresh ID", async () => {
+  const room = new Domain([a, b, c]);
+  await room.step(room.queue(a), room.queue(b));
+  const first = room.view(a).table.id;
+  room.current.state.tables[0].round.battlefield.enemyBaseAlive = false;
+  await room.step();
+  assert.deepEqual(room.view(b).table.result, { reason: "completed", outcome: "won", winner: "amber", score: 0 });
+  assert.equal(room.view(c).table, undefined);
+  assert.deepEqual(room.game.isGameOver(room.current.state), { over: false });
+  const pending = room.intent(a, "rematch", { tableId: first });
+  await room.step(pending);
+  assert(!JSON.stringify(room.view(b).table).includes(room.view(a).self.waitingTableId));
+  await room.step(room.intent(b, "return", { tableId: first }));
+  assert.equal(room.view(b).self.status, "idle");
+  await room.step(room.queue(b), pending);
+  const second = room.view(a).table.id;
+  assert.notEqual(first, second);
+  assert.equal(room.current.state.tables.length, 1);
+  await room.step(room.battle(a, 40, { tableId: first }), room.intent(a, "leave-match", { tableId: first }));
+  assert.equal(room.view(a).table.battlefield.players[0].lastSeq, -1);
+  assert.equal(room.view(a).table.result, undefined);
+  await room.step(room.intent(b, "leave-match", { tableId: second }));
+  assert.equal(room.view(a).table.result.reason, "left");
+  assert.equal(room.view(c).table, undefined);
+  await room.step(room.intent(a, "return", { tableId: second }), room.intent(b, "return", { tableId: second }));
+  assert.deepEqual(room.current.state.tables, []);
+});
+
+async function sdkRequest(origin, path, data, status = 200) {
+  const response = await fetch(origin + path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  assert.equal(response.status, status, path);
+  return response.json();
+}
+
+test("the pinned Server SDK validates projected HTTP membership, including empty rosters", async () => {
+  const server = createGameServer(openGame(), { port: 0, host: "127.0.0.1" }, { gameId: "ironwood-test" });
+  await once(server, "listening");
+  try {
+    const origin = "http://127.0.0.1:" + server.address().port;
+    const post = sdkRequest.bind(null, origin);
+    const manifest = await (await fetch(origin + "/manifest")).json();
+    assert.equal(manifest.maxPlayers, OPEN_CAPACITY);
+    assert.equal(manifest.minPlayers, 1);
+    assert.equal(manifest.activeRosterVersion, 1);
+    assert.equal(manifest.playerViewMode, "private");
+    assert.equal(manifest.persistentTable, false);
+    const init = await post("/init", config([a]));
+    assert.deepEqual(Object.keys(init.playerViews), [a]);
+    assert.equal(init.joinable, true);
+    await post("/init", config([]), 400);
+    await post("/init", config(Array.from({ length: OPEN_CAPACITY + 1 }, (_, index) => `actor-${index}`)), 400);
+    await post("/onPlayerJoin", { playerId: b, state: init.state }, 400);
+    const joined = await post("/onPlayerJoin", { playerId: b, state: init.state, players: [a, b] });
+    assert.deepEqual(Object.keys(joined.playerViews), [a, b]);
+    const tick = { ctx: context(1), state: joined.state };
+    await post("/tick", tick, 400);
+    await post("/tick", { ...tick, ctx: context(1, [{ playerId: b, data: {} }]), players: [a] }, 400);
+    const inputs = [a, b].map(playerId => ({ playerId, data: { type: "queue", mode: "duel", revision: 0 } }));
+    const stepped = await post("/tick", { ...tick, ctx: context(1, inputs), players: [a, b] });
+    assert.equal(stepped.playerViews[a].table.id, "table-1");
+    assert.equal(stepped.playerViews[b].table.seat, "p2");
+    await post("/onPlayerLeave", { playerId: b, state: stepped.state }, 400);
+    const left = await post("/onPlayerLeave", { playerId: b, state: stepped.state, players: [a] });
+    assert.deepEqual(Object.keys(left.playerViews), [a]);
+    const empty = await post("/onPlayerLeave", { playerId: a, state: left.state, players: [] });
+    assert.deepEqual(empty.playerViews, {});
+    const idle = await post("/tick", { ctx: context(2), state: empty.state, players: [] });
+    assert.deepEqual(idle.playerViews, {});
+    assert.deepEqual(await post("/isGameOver", { state: idle.state }), { over: false });
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+});
