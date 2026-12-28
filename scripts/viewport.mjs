@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
+import { createServer as createHttpServer } from "node:http";
 import { chromium, expect } from "@playwright/test";
 import { createServer, preview } from "vite";
 import {
-  AMBER, CYAN, checkNativeSlider, checkPickupArt, checkRoomTransitions, checkShortTap, checkThumbReach, checkTouchInput,
+  AMBER, CYAN, checkDefenseOutcome, checkLocalBuffs, checkNativeSlider, checkPickupArt, checkRoomTransitions,
+  checkShortTap, checkSoloFeedback, checkThumbReach, checkTouchInput,
   colorCenter as tankPosition,
 } from "./feedback.mjs";
 
@@ -53,6 +55,8 @@ async function checkDesktop(page) {
   await expect(page.locator("#solo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toHaveAttribute("data-mode", "solo");
+  await expect(page.locator("#p1-lives")).toHaveText("3/3");
+  await expect(page.locator("#p1-lives-label")).toHaveText("Lives");
   await expect(page.locator("#loadout")).toContainText("Amber Lv 1");
   await checkShortTap(page);
   await checkNativeSlider(page);
@@ -61,6 +65,8 @@ async function checkDesktop(page) {
   await page.locator("#menu").click();
   await page.locator("#coop").click();
   await expect(page.locator("main")).toHaveAttribute("data-mode", "coop");
+  await expect(page.locator("#p1-card")).toHaveText("P1 lives3/3");
+  await expect(page.locator("#p2-card")).toHaveText("P2 lives3/3");
   await expect(page.locator("#loadout")).toContainText("Cyan Lv 1");
   await checkLayout(page, desktop);
   const amberBefore = await tankPosition(page, AMBER);
@@ -137,17 +143,19 @@ async function checkPage(browser, origin, viewport, hasTouch, verify) {
 
 function joinFixture(onState, onStatus, mode) {
   const pvp = mode === "duel" || mode === "teams";
-  const seat = mode === "duel" ? "p2" : "p4";
+  const pair = mode === "duel" || mode === "coop";
+  const seat = pair ? "p2" : "p4";
   const row = ".".repeat(13);
   const tiles = Array(13).fill(row);
   tiles[6] = "....*.*.*....";
   tiles[0] = pvp ? "......C......" : row;
   tiles[12] = "......B......";
-  const players = ["p1", "p2", "p3", "p4"].slice(0, mode === "duel" ? 2 : 4)
+  const players = ["p1", "p2", "p3", "p4"].slice(0, pair ? 2 : 4)
     .map((id, index) => ({
       id, x: 48 + index * 48, y: index % 2 && pvp ? 48 : 368, dir: "up",
       lives: pvp ? 1 : 3, cooldown: 0, lastSeq: 0, lastFireSeq: 0,
-      level: id === seat ? 2 : 1, armor: id === seat, shieldTicks: id === seat ? 20 : 0,
+      level: id === seat ? 2 : 1, armor: id === seat, shieldTicks: id === seat && pvp ? 20 : 0,
+      ...(id === seat ? { starShieldTicks: 57 } : {}),
       rapidTicks: id === seat ? 120 : 0, pickupKind: "star", pickupTicks: id === seat ? 18 : 0,
     }));
   const state = {
@@ -173,22 +181,20 @@ function joinFixture(onState, onStatus, mode) {
 }
 async function checkRoomMenu(page) {
   await checkLayout(page, mobile);
-  await page.getByRole("button", { name: "4-player co-op" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Waiting for 4 players…");
-  await page.evaluate(() => window.connectTestRoom());
-  await expect(page.locator("main")).toHaveAttribute("data-seat", "p4");
-  await expect(page.getByRole("status")).toHaveText("Room connected. You are Violet.");
-  await expect(page.locator("#team-lives")).toHaveText("12");
-  await expect(page.locator("#enemies")).toHaveText("18");
-  await page.locator("#menu").tap();
+  await checkDefenseRoom(page, "Room co-op", "Waiting for a teammate…", "p2", "Cyan", 6);
+  await checkDefenseRoom(page, "4-player co-op", "Waiting for 4 players…", "p4", "Violet", 12);
   await page.getByRole("button", { name: "1v1" }).tap();
   await expect(page.getByRole("status")).toHaveText("Waiting for an opponent…");
+  await page.evaluate(() => window.connectTestRoom());
+  await expect(page.locator("#respawn-rule")).toHaveText("Unlimited respawns");
   await page.locator("#menu").tap();
   await page.getByRole("button", { name: "2v2" }).tap();
   await expect(page.locator("main")).toHaveAttribute("data-room-mode", "teams");
   await page.evaluate(() => window.connectTestRoom());
   await expect(page.getByRole("status")).toContainText("Cyan 2");
   await expect(page.locator("#cyan-base-label")).toHaveText("Your base · Cyan");
+  await expect(page.locator("#respawn-rule")).toBeVisible();
+  for (const id of ["p1-card", "p2-card", "team-lives-card"]) await expect(page.locator("#" + id)).toBeHidden();
   await checkPickupArt(page);
   await page.locator("#arena").focus();
   await checkRoomTransitions(page);
@@ -205,6 +211,39 @@ async function checkRoomMenu(page) {
     await expect(page.locator("#mission-title")).toBeInViewport();
   }
 }
+async function checkDefenseRoom(page, name, waiting, seat, color, total) {
+  await page.getByRole("button", { name, exact: true }).tap();
+  await expect(page.getByRole("status")).toHaveText(waiting);
+  await page.evaluate(() => window.connectTestRoom());
+  await expect(page.locator("main")).toHaveAttribute("data-seat", seat);
+  await expect(page.getByRole("status")).toHaveText("Room connected. You are " + color + ".");
+  await expect(page.locator("#p1-card")).toHaveAttribute("data-color", color.toLowerCase());
+  await expect(page.locator("#p1-lives-label")).toHaveText("Your lives");
+  await expect(page.locator("#p1-lives")).toHaveText("3/3");
+  await expect(page.locator("#team-lives")).toHaveText(String(total));
+  await expect(page.locator("#enemies")).toHaveText("18");
+  await page.evaluate(() => window.publishTestRoom({}, false, { lives: 0 }));
+  await expect(page.locator("#p1-lives")).toHaveText("0/3");
+  await expect(page.locator("#team-lives")).toHaveText(String(total - 3));
+  await expect(page.locator("main")).toHaveAttribute("data-phase", "playing");
+  await expect(page.locator("#loadout")).toContainText("Tank down");
+  await expect(page.locator("#loadout")).not.toContainText("Star shield");
+  await checkLayout(page, mobile);
+  await page.screenshot({ path: ".local/ironwood-" + seat + "-team-lives.png" });
+  const stats = { phase: "lost", enemies: [], remaining: 5, score: 600 };
+  await page.evaluate(stats => window.publishTestRoom({ ...stats, baseAlive: false }), stats);
+  await checkDefenseOutcome(page, "Enemy fire destroyed your base.", "Base lost", "3/3");
+  await page.evaluate(({ stats, players }) => {
+    window.publishTestRoom();
+    window.publishTestRoom({ ...stats, players });
+  }, {
+    stats, players: Array.from({ length: total / 3 }, (_, index) => ({ id: "p" + (index + 1), lives: 0 })),
+  });
+  await checkDefenseOutcome(page, "Your team ran out of lives.", "Base secure", "0/3");
+  await expect(page.locator("#team-lives")).toHaveText("0");
+  await page.locator("#menu").tap();
+}
+
 async function checkRespawnInput(page) {
   await page.keyboard.down("KeyD");
   await page.keyboard.down("Space");
@@ -222,29 +261,51 @@ async function checkRespawnInput(page) {
   await page.keyboard.up("KeyD");
 }
 
-async function roomPreview(browser) {
-  const server = await createServer({
+function viewportFixture(source, id) {
+  if (id.endsWith("/src/room.ts")) return "export " + joinFixture.toString().replace("joinFixture", "joinRoom");
+  if (!id.endsWith("/src/simulation.ts")) return;
+  // Fixed snapshots exercise rendering through the actual local game loop.
+  return source.replace("export function step(", "function realStep(") + `
+    export function step(state, inputs) {
+      const fixture = window.viewportFixture;
+      return fixture ? { ...state, tick: state.tick + 1, ...fixture,
+        players: state.players.map((tank, index) => ({ ...tank, ...fixture.players?.[index] })),
+      } : realStep(state, inputs);
+    }
+  `;
+}
+
+async function fixturePreview(browser) {
+  const vite = await createServer({
     cacheDir: ".local/vite-viewport",
     plugins: [{
-      name: "test-room-presentation",
-      transform: (_, id) => id.endsWith("/src/room.ts")
-        ? "export " + joinFixture.toString().replace("joinFixture", "joinRoom") : undefined,
+      name: "test-battle-presentation",
+      transform: viewportFixture,
       transformIndexHtml: html => html.replace("<head>", '<head><meta name="ironwood-local-room" content="enabled">'),
     }],
-    server: { host: "127.0.0.1", port: 0 },
+    server: { middlewareMode: true, hmr: false },
   });
-  await server.listen();
+  const server = createHttpServer(vite.middlewares);
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
-    const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+    const origin = "http://127.0.0.1:" + server.address().port;
     await checkPage(browser, origin, mobile, true, checkRoomMenu);
+    await checkPage(browser, origin, desktop, false, checkSoloFeedback);
+    await checkPage(browser, origin, landscape, true, async page => {
+      await checkLocalBuffs(page);
+      await checkLayout(page, landscape);
+      await checkThumbReach(page, landscape);
+      await page.screenshot({ path: ".local/ironwood-touch-buffs.png" });
+      await checkCanvasResize(page);
+    });
   } finally {
-    await server.close();
+    await Promise.all([vite.close(), new Promise(resolve => server.close(resolve))]);
   }
 }
 await mkdir(".local", { recursive: true });
 const browser = await chromium.launch();
 try {
-  await roomPreview(browser);
+  await fixturePreview(browser);
   const server = await preview({ configFile: false, preview: { host: "127.0.0.1", port: 0 } });
   try {
     const origin = "http://127.0.0.1:" + server.httpServer.address().port;
@@ -257,7 +318,7 @@ try {
     for (const viewport of [mobile, landscape, ...tablets]) {
       await checkPage(browser, origin, viewport, true, page => checkMobile(page, viewport));
     }
-    console.log("Desktop keyboard, four touch viewports, resized safe areas and room presentation passed.");
+    console.log("Desktop keyboard, four touch viewports, safe areas, lives, outcomes and shield feedback passed.");
   } finally {
     await server.close();
   }

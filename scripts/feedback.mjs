@@ -4,6 +4,7 @@ import { expect } from "@playwright/test";
 export const AMBER = [249, 216, 119];
 export const CYAN = [162, 228, 222];
 const SHELL = [255, 241, 212];
+const STAR = [255, 224, 120];
 
 export async function colorCenter(page, color, region = {}) {
   return page.locator("#arena canvas").evaluate((canvas, { palette, region }) => {
@@ -96,11 +97,68 @@ async function checkBlur(page, client, moveFinger) {
 }
 
 export async function checkPickupArt(page) {
-  for (const [x, color] of [[144, [255, 224, 120]], [208, [189, 239, 245]], [272, [240, 223, 170]]]) {
+  for (const [x, color] of [[144, STAR], [208, [189, 239, 245]], [272, [240, 223, 170]]]) {
     await expect.poll(() => colorCenter(page, color, { x: x - 8, y: 193, width: 16, height: 21 })).not.toBeNull();
   }
   await expect(page.locator("#loadout")).toContainText("Cyan 2 Lv 2");
-  await expect(page.locator("#loadout")).toContainText("Armor ready · Shielded · Rapid 6.0s");
+  await expect(page.locator("#loadout")).toContainText("Armor ready · Star shield 2.9s · Spawn shield 1.0s · Rapid 6.0s");
+  await expect.poll(() => starOutline(page, 192, 48)).not.toBeNull();
+}
+
+function starOutline(page, x, y) {
+  return colorCenter(page, STAR, { x: x - 18, y: y - 7, width: 3, height: 14 });
+}
+
+export async function checkDefenseOutcome(page, reason, base, lives) {
+  await expect(page.locator("#mission-title")).toHaveText("Mission lost");
+  await expect(page.locator("#mission-text")).toHaveText(reason);
+  await expect(page.locator("#mission-text")).toBeInViewport();
+  await expect(page.locator("#p1-lives")).toHaveText(lives);
+  await expect(page.locator("#base-status")).toHaveText(base);
+  await expect(page.locator("#score")).toHaveText("0600");
+  await expect(page.locator("#enemies")).toHaveText("05");
+}
+
+export async function checkSoloFeedback(page) {
+  await page.locator("#solo").click();
+  const loadout = page.locator("#loadout");
+  await page.evaluate(() => {
+    window.viewportFixture = { enemies: [], players: [{ level: 2, lives: 1, starShieldTicks: 57 }] };
+  });
+  await expect(loadout).toContainText("Amber Lv 2 · Armor off · Star shield 2.9s");
+  await expect(page.locator("#p1-lives")).toHaveText("1/3");
+  await expect.poll(() => starOutline(page, 144, 400)).not.toBeNull();
+  await page.screenshot({ path: ".local/ironwood-solo-star-shield.png" });
+  await page.evaluate(() => { window.viewportFixture.players[0].starShieldTicks = 1; });
+  await expect(loadout).toContainText("Star shield 0.1s");
+  await page.evaluate(() => { window.viewportFixture.players[0].starShieldTicks = undefined; });
+  await expect(loadout).not.toContainText("Star shield");
+  await expect.poll(() => starOutline(page, 144, 400)).toBeNull();
+  await page.evaluate(() => {
+    window.viewportFixture = { phase: "lost", score: 600, remaining: 5, players: [{ lives: 0 }] };
+  });
+  await checkDefenseOutcome(page, "You ran out of lives.", "Base secure", "0/3");
+  await page.screenshot({ path: ".local/ironwood-solo-no-lives.png" });
+  await page.evaluate(() => {
+    window.viewportFixture = {
+      phase: "lost", baseAlive: false, score: 600, enemies: [], remaining: 5, players: [{ lives: 0 }],
+    };
+  });
+  await page.locator("#restart").click();
+  await checkDefenseOutcome(page, "Enemy fire destroyed your base. You ran out of lives.", "Base lost", "0/3");
+}
+
+export async function checkLocalBuffs(page) {
+  await page.locator("#coop").tap();
+  await page.evaluate(() => {
+    window.viewportFixture = { enemies: [], players: [
+      { level: 3, armor: true, starShieldTicks: 60, rapidTicks: 120 },
+      { level: 2, armor: true, starShieldTicks: 34, rapidTicks: 70 },
+    ] };
+  });
+  await expect(page.locator("#loadout-primary")).toHaveText("Amber Lv 3 · Armor ready · Star shield 3.0s · Rapid 6.0s");
+  await expect(page.locator("#loadout-secondary")).toHaveText("Cyan Lv 2 · Armor ready · Star shield 1.7s · Rapid 3.5s");
+  await expect(page.locator("#touch-controls .touch-pad:visible")).toHaveCount(2);
 }
 
 async function immediateInputs(page) {

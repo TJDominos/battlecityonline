@@ -17,6 +17,11 @@ export function drawPickup(ink: Ink, pickup: Pickup, time: number): void {
 }
 
 export function drawTankFeedback(ink: Ink, tank: Tank, x: number, y: number): void {
+  if (tank.starShieldTicks && tank.lives > 0) {
+    const color = pickupColor("star");
+    ink.fillStyle(color, .12).fillRect(x - 17, y - 17, 34, 34);
+    ink.lineStyle(2, color).strokeRect(x - 17, y - 17, 34, 34);
+  }
   if (tank.shieldTicks) ink.lineStyle(1, 0xd3ebe1, .85).strokeRect(x - 13, y - 13, 26, 26);
   if (tank.armor) drawArmor(ink, x, y);
   const level = Math.min(tank.level ?? 1, MAX_TANK_LEVEL);

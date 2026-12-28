@@ -1,5 +1,6 @@
 import { HZ } from "./model.js";
 import type { Mode, RoomMode, Seat, State, Tank } from "./model.js";
+import { defenseLives, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor, teamFor } from "./modes.js";
 
 export const ROOM_TITLES: Record<RoomMode, string> = {
@@ -15,6 +16,7 @@ const SEAT_NAMES: Record<Seat, string> = {
   p3: "Jade",
   p4: "Violet",
 };
+const STARTING_LIVES = 3;
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -48,6 +50,16 @@ export function roomStatusText(mode: RoomMode, status: string, seat?: Seat): str
   return status.replace(/^error: /, "");
 }
 
+function defenseLossMessage(state: State): string {
+  const reason = defenseLoss(state);
+  const outOfLives = state.mode === "solo" ? "You ran out of lives." : "Your team ran out of lives.";
+  const baseLost = "Enemy fire destroyed your base.";
+  if (reason === "both") return `${baseLost} ${outOfLives}`;
+  if (reason === "base") return baseLost;
+  if (reason === "lives") return outOfLives;
+  return "Your defense line has fallen.";
+}
+
 function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): readonly [string, string] {
   if (state.phase === "draw") return ["Draw", "Both bases were destroyed."];
   if (state.phase !== "playing") {
@@ -59,7 +71,7 @@ function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): r
     }
     return state.phase === "won"
       ? ["Depot defended", "Enemy armor cleared."]
-      : ["Mission lost", "Your defense line has fallen."];
+      : ["Mission lost", defenseLossMessage(state)];
   }
   const title = mode ? ROOM_TITLES[mode] : "Defend the depot";
   return [title, mode && isVersus(mode)
@@ -73,15 +85,26 @@ export function renderBriefing(state: State, mode?: RoomMode, seat?: Seat): void
   setText("mission-text", message);
 }
 
-function renderCoopHud(state: State, mode: Mode): void {
+function lifeCount(state: State, seat: Seat): string {
+  const player = state.players.find(tank => tank.id === seat);
+  return player ? `${player.lives}/${STARTING_LIVES}` : "—";
+}
+
+function renderCoopHud(state: State, mode: Mode, localCoop: boolean, seat?: Seat): void {
+  const personalSeat = seat ?? (mode === "solo" || localCoop ? "p1" : undefined);
+  const team = mode !== "solo" && !localCoop;
+  element("p1-card").hidden = !personalSeat;
+  element("p2-card").hidden = !localCoop;
+  element("team-lives-card").hidden = !team;
+  if (personalSeat) {
+    element("p1-card").dataset.color = SEAT_NAMES[personalSeat].toLowerCase();
+    setText("p1-lives-label", mode === "solo" ? "Lives" : localCoop ? "P1 lives" : "Your lives");
+    setText("p1-lives", lifeCount(state, personalSeat));
+  }
+  if (localCoop) setText("p2-lives", lifeCount(state, "p2"));
+  if (team) setText("team-lives", state.mode === mode ? String(defenseLives(state)) : "—");
   setText("score", String(state.score).padStart(4, "0"));
   setText("enemies", String(state.enemies.length + state.remaining).padStart(2, "0"));
-  setText("p1-lives", String(state.players[0]?.lives ?? "—"));
-  setText("p2-lives", String(state.players[1]?.lives ?? "—"));
-  if (mode === "coop4") {
-    const total = state.players.reduce((sum, player) => sum + player.lives, 0);
-    setText("team-lives", state.mode === mode ? String(total) : "—");
-  }
   setText("base-status", state.baseAlive ? "Base secure" : "Base lost");
   element("base-status").dataset.lost = String(!state.baseAlive);
 }
@@ -101,12 +124,18 @@ function tankStatus(state: State, seat?: Seat): string {
     const ticks = tank.respawnTicks ?? 0;
     return ticks > 0 ? `Respawn ${(ticks / HZ).toFixed(1)}s` : "Spawn blocked";
   }
-  return tank.shieldTicks ? "Shielded" : "Ready";
+  return "Ready";
+}
+
+function shieldTime(ticks: number): string {
+  return (Math.ceil(ticks * 10 / HZ) / 10).toFixed(1) + "s";
 }
 
 function loadoutText(tank: Tank, name: string): string {
+  if (tank.lives === 0) return `${name} · Tank down`;
   const traits = [name + " Lv " + (tank.level ?? 1), tank.armor ? "Armor ready" : "Armor off"];
-  if (tank.shieldTicks) traits.push("Shielded");
+  if (tank.starShieldTicks) traits.push("Star shield " + shieldTime(tank.starShieldTicks));
+  if (tank.shieldTicks) traits.push("Spawn shield " + shieldTime(tank.shieldTicks));
   if (tank.rapidTicks) traits.push("Rapid " + (tank.rapidTicks / HZ).toFixed(1) + "s");
   return traits.join(" · ");
 }
@@ -139,19 +168,18 @@ export function renderHelp(localCoop: boolean, active: boolean): void {
 export function renderHud(state: State, mode: Mode, seat?: Seat, active = false, localCoop = false): void {
   renderLoadout(state, mode, active, localCoop, seat);
   const versus = isVersus(mode);
-  const squad = mode === "coop4";
   const visibility = {
     "score-card": !versus, "enemies-card": !versus,
-    "p1-card": !versus && !squad, "p2-card": !versus && !squad && mode !== "solo", "team-lives-card": squad,
     "amber-base-card": versus, "cyan-base-card": versus, "tank-card": versus,
   };
   for (const [id, shown] of Object.entries(visibility)) element(id).hidden = !shown;
   setText("field-name", versus ? "Base battle" : "Ironwood Depot");
   element("base-status").hidden = versus;
   if (!versus) {
-    renderCoopHud(state, mode);
+    renderCoopHud(state, mode, localCoop, seat);
     return;
   }
+  for (const id of ["p1-card", "p2-card", "team-lives-card"]) element(id).hidden = true;
   const ownTeam = seat ? teamFor(mode, seat) : null;
   const currentMode = mode === state.mode;
   setBase("amber", currentMode ? state.baseAlive : undefined, ownTeam);

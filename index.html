@@ -38,12 +38,12 @@
         <div class="hud" aria-label="Battle statistics">
           <div id="score-card"><span>Score</span><strong id="score">0000</strong></div>
           <div id="enemies-card"><span>Enemies</span><strong id="enemies">00</strong></div>
-          <div id="p1-card" class="amber"><span>Amber</span><strong id="p1-lives">3</strong></div>
-          <div id="p2-card" class="cyan"><span>Cyan</span><strong id="p2-lives">3</strong></div>
-          <div id="team-lives-card" hidden><span>Team lives</span><strong id="team-lives">12</strong></div>
+          <div id="p1-card" data-color="amber" hidden><span id="p1-lives-label">Lives</span><strong id="p1-lives">—</strong></div>
+          <div id="p2-card" class="cyan" hidden><span>P2 lives</span><strong id="p2-lives">—</strong></div>
+          <div id="team-lives-card" hidden><span>Team lives</span><strong id="team-lives">—</strong></div>
           <div id="amber-base-card" class="amber" hidden><span id="amber-base-label">Amber base</span><strong id="amber-base">Secure</strong></div>
           <div id="cyan-base-card" class="cyan" hidden><span id="cyan-base-label">Cyan base</span><strong id="cyan-base">Secure</strong></div>
-          <div id="tank-card" hidden><span>Your tank</span><strong id="tank-status">Ready</strong></div>
+          <div id="tank-card" hidden><span id="respawn-rule">Unlimited respawns</span><strong id="tank-status">Ready</strong></div>
         </div>
         <div id="loadout" aria-label="Tank upgrades" hidden>
           <span id="loadout-primary"></span>
@@ -52,8 +52,8 @@
       </section>
 
       <aside class="panel" aria-label="Game controls">
-        <div class="briefing">
-          <h2 id="mission-title" aria-live="polite">Defend the depot</h2>
+        <div class="briefing" aria-live="polite" aria-atomic="true">
+          <h2 id="mission-title">Defend the depot</h2>
           <p id="mission-text">Keep your base intact and clear the enemy armor.</p>
         </div>
         <div id="mode-buttons">
@@ -82,7 +82,11 @@
             <p><span id="second-keys">or</span> <kbd data-key="ArrowUp">↑</kbd><kbd data-key="ArrowLeft">←</kbd><kbd data-key="ArrowDown">↓</kbd><kbd data-key="ArrowRight">→</kbd> <kbd data-key="Enter">Enter</kbd></p>
           </div>
           <small id="touch-help" hidden></small>
-          <small id="upgrade-help" hidden><b>★</b> Level up <b>▣</b> One-hit armor <b>ϟ</b> Rapid fire</small>
+          <small id="upgrade-help" hidden>
+            <span><b>★</b> Level up + 3s shield</span>
+            <span><b>▣</b> One-hit armor</span>
+            <span><b>ϟ</b> Rapid fire</span>
+          </small>
         </div>
       </aside>
     </div>
