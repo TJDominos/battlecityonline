@@ -1,11 +1,13 @@
 import { DIRECTIONS } from "./arena.js";
 import { campaignDefense } from "./campaignValidation.js";
-import { CLASSIC_LEVELS, FREEZE_TICKS, HELMET_TICKS, SHOVEL_TICKS, defenseCount } from "./classic.js";
-import { MAX_TRANSIENTS, allowedKeys, classicDefense, classicEnemyCapacity, denseArray } from "./classicValidation.js";
+import { CLASSIC_LEVELS, FREEZE_TICKS, HELMET_TICKS, SHOVEL_TICKS, carrierCount, defenseCount } from "./classic.js";
+import { MAX_TRANSIENTS, allowedKeys, classicDefense, denseArray } from "./classicValidation.js";
 import { isCoop } from "./coopScore.js";
+import { enemyCapacity } from "./coopWaves.js";
 import { POINTS_PER_ENEMY } from "./defense.js";
 import {
-  CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE,
+  CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_SQUAD_PICKUPS, MAX_TANK_LEVEL,
+  PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE,
 } from "./model.js";
 import type { Campaign, ClassicDefense, CoopScores, Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
@@ -114,16 +116,19 @@ function battlefieldShape(value: Record<string, unknown>, mode: Mode, classic: b
     && value.effects.every(effect => isRecord(effect) && point(effect) && isInteger(effect.ttl));
 }
 
-function classicCounters(value: unknown, mode: Mode): value is ClassicDefense {
-  return isRecord(value) && allowedKeys(value, ["spawned", "freezeTicks", "shovelTicks"])
-    && isInteger(value.spawned, 0, defenseCount(mode))
+function classicCounters(value: unknown, mode: Mode, stage: number): value is ClassicDefense {
+  const count = defenseCount(mode, stage);
+  return isRecord(value) && allowedKeys(value, ["spawned", "freezeTicks", "shovelTicks", "pendingDrops"])
+    && isInteger(value.spawned, 0, count)
     && isInteger(value.freezeTicks, 0, FREEZE_TICKS)
-    && isInteger(value.shovelTicks, 0, SHOVEL_TICKS);
+    && isInteger(value.shovelTicks, 0, SHOVEL_TICKS)
+    && (!("pendingDrops" in value) || (mode === "coop4" && isInteger(value.pendingDrops, 1, carrierCount(mode, count))));
 }
 
-function classicArrays(value: Record<string, unknown>, mode: Mode): boolean {
+function classicArrays(value: Record<string, unknown>, mode: Mode, stage: number): boolean {
+  const pickups = mode === "coop4" ? MAX_SQUAD_PICKUPS : 1;
   return denseArray(value.tiles, ROWS) && denseArray(value.players, seatsFor(mode).length)
-    && denseArray(value.enemies, classicEnemyCapacity(mode)) && denseArray(value.pickups, 1)
+    && denseArray(value.enemies, enemyCapacity(mode, stage)) && denseArray(value.pickups, pickups)
     && denseArray(value.bullets, MAX_TRANSIENTS) && denseArray(value.effects, MAX_TRANSIENTS);
 }
 
@@ -141,8 +146,10 @@ export function isBattlefield(value: unknown, mode: Mode, allowLocalCampaign = f
     : "coopScores" in value) return false;
   if (!("classic" in value)) return !("campaign" in value) && battlefieldShape(value, mode, false);
   const { classic } = value;
-  if (isVersus(mode) || !classicCounters(classic, mode) || !classicArrays(value, mode)
+  const campaign = campaignFields(value.campaign) ? value.campaign : undefined;
+  if ("campaign" in value && !campaign) return false;
+  const stage = campaign?.stage ?? 1;
+  if (isVersus(mode) || !classicCounters(classic, mode, stage) || !classicArrays(value, mode, stage)
     || !battlefieldShape(value, mode, true)) return false;
-  if (!("campaign" in value)) return classicDefense(value, classic);
-  return campaignFields(value.campaign) && campaignDefense(value, classic, value.campaign, allowLocalCampaign);
+  return campaign ? campaignDefense(value, classic, campaign, allowLocalCampaign) : classicDefense(value, classic);
 }

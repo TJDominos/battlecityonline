@@ -42,7 +42,8 @@ export function playThrough(mode, seed, initial = createState(mode), onFrame) {
   let state = initial;
   let remainingRoute = 0;
   let choices = [0, 0];
-  for (let tick = 0; tick < HZ * 90 && state.phase === "playing"; tick++) {
+  const timeout = HZ * (mode === "coop4" && initial.classic ? 240 : 90);
+  for (let tick = 0; tick < timeout && state.phase === "playing" && !state.campaign?.advanceTicks; tick++) {
     if (remainingRoute-- <= 0) {
       remainingRoute = nextRoute() % 26 + 7;
       choices = state.players.map(nextRoute);

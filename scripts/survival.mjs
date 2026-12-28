@@ -15,6 +15,7 @@ const localSave = "Solo progress saved on this browser.";
 const lossTimeout = 90_000;
 const star = [255, 224, 120];
 const starDrop = { x: 167, y: 39, width: 18, height: 18 };
+const startingEnemyCount = { coop: 20, coop4: 40 };
 
 async function checkPersonalLives(page, lives, label) {
   await expect(page.locator("#p1-lives-label")).toHaveText(label);
@@ -37,7 +38,7 @@ export async function checkRoomStartingLives(clients) {
   await Promise.all(clients.map(async (client, index) => {
     const state = client.latest.state.battlefield;
     assert.equal(state.players.length, clients.length);
-    const count = state.mode === "coop4" ? 24 : 20;
+    const count = startingEnemyCount[state.mode];
     assert.ok(state.classic.spawned >= 3);
     assert.deepEqual([state.classic.freezeTicks, state.classic.shovelTicks], [0, 0]);
     assert.equal(state.remaining + state.classic.spawned, count);
@@ -53,7 +54,7 @@ export function checkReconnectCounters(clients, before) {
   for (const client of clients) {
     const state = client.latest.state.battlefield;
     assert.ok(state.classic.spawned >= before);
-    assert.equal(state.classic.spawned + state.remaining, state.mode === "coop4" ? 24 : 20);
+    assert.equal(state.classic.spawned + state.remaining, startingEnemyCount[state.mode]);
     assert.ok(Number.isSafeInteger(state.classic.freezeTicks)
       && state.classic.freezeTicks >= 0 && state.classic.freezeTicks <= 212);
     assert.ok(Number.isSafeInteger(state.classic.shovelTicks)

@@ -113,18 +113,19 @@ test("simultaneous last enemy and depot destruction ends the run in defeat", () 
 
 test("later-stage enemies use elapsed stage ticks for targeting, attacking and waves", () => {
   for (const mode of ["coop", "coop4"]) {
-    let early = createState(mode);
+    let early = createCampaign(mode, 1, DEFAULT_PACK, 18);
     early.enemies.pop();
     early.score = 100;
+    early.coopScores.unassigned = 100;
     const offset = 2401;
     let late = {
       ...structuredClone(early), tick: offset,
-      campaign: { stage: 2, startTick: offset, startScore: 0, advanceTicks: 0, pack: DEFAULT_PACK },
+      campaign: { ...early.campaign, startTick: offset },
     };
     for (let elapsed = 0; elapsed < 260; elapsed++) {
       early = step(early, {});
       late = step(late, {});
-      assert.deepEqual(classicState(late), { ...early, tick: early.tick + offset }, `${mode} at ${elapsed}`);
+      assert.deepEqual(classicState(late), { ...classicState(early), tick: early.tick + offset }, `${mode} at ${elapsed}`);
     }
     assert.ok(early.classic.spawned > 3);
   }

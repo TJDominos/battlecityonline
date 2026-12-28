@@ -84,7 +84,7 @@ test("four-player defense retains a shared depot and separate players", () => {
   assert.equal(new Set(state.players.map(tank => tank.x)).size, 4);
   assert.equal(state.tiles.flatMap(line => [...line]).filter(tile => tile === "B").length, 1);
   assert.equal(state.enemyBaseAlive, undefined);
-  assert.equal(state.enemies.length + state.remaining, 24);
+  assert.equal(state.enemies.length + state.remaining, 40);
   const inputs = {
     p1: intent(0, "up"), p2: intent(0, "up"), p3: intent(0, "up"), p4: intent(0, "up"),
   };

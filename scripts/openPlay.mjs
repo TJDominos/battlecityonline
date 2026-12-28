@@ -177,7 +177,7 @@ async function checkFourSeatModes(profiles) {
   await startTable(players, observer, "coop4", 1);
   for (const profile of players) {
     await expect(profile.page.locator("#campaign-stage")).toContainText("01 / 35");
-    await expect(profile.page.locator("#enemies")).toHaveText("24");
+    await expect(profile.page.locator("#enemies")).toHaveText("40");
     await checkMatchLayout(profile);
     await capture(profile, "coop4");
   }

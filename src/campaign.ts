@@ -1,4 +1,5 @@
 import { copyCoopScores } from "./coopScore.js";
+import { defenseCount } from "./coopWaves.js";
 import { defenseLoss } from "./defense.js";
 import type { Campaign, State } from "./model.js";
 import { STAGE_BREAK_TICKS, STAGE_COUNT, stageTiles } from "./stages.js";
@@ -14,6 +15,7 @@ export function startStage(fresh: State, stage: number, pack: string, firstStage
     ...fresh,
     tiles: stageTiles(stage, pack),
     campaign,
+    remaining: fresh.classic ? defenseCount(fresh.mode, stage) - fresh.classic.spawned : fresh.remaining,
   };
 }
 

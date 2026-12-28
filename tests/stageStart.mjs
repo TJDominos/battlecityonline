@@ -13,9 +13,10 @@ test("starting a defense campaign on stage 1 preserves the default state and ser
 test("selected defense stages start with fresh players, enemies, score and timing in every defense mode", () => {
   for (const mode of ["solo", "coop", "coop4"]) {
     const fresh = createState(mode, 248);
-    for (const stage of [7, STAGE_COUNT]) {
+    for (const [stage, squadCount] of [[7, 54], [STAGE_COUNT, 120]]) {
       const { campaign, ...battlefield } = createCampaign(mode, 248, DEFAULT_PACK, stage);
-      assert.deepEqual(battlefield, { ...fresh, tiles: stageTiles(stage) });
+      const remaining = mode === "coop4" ? squadCount - fresh.enemies.length : fresh.remaining;
+      assert.deepEqual(battlefield, { ...fresh, tiles: stageTiles(stage), remaining });
       assert.deepEqual(campaign, { stage, pack: DEFAULT_PACK, startTick: 0, startScore: 0, advanceTicks: 0, firstStage: stage });
     }
   }

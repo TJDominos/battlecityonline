@@ -98,7 +98,7 @@ test("classic defense counters, tank flags and launch level survive JSON seriali
 });
 
 test("fresh defense starts with its stage count and reserves, without timed pickups", () => {
-  for (const [mode, active, total] of [["solo", 2, 20], ["coop", 3, 20], ["coop4", 3, 24]]) {
+  for (const [mode, active, total] of [["solo", 2, 20], ["coop", 3, 20], ["coop4", 3, 40]]) {
     const state = createState(mode, 55);
     assert.deepEqual(state.enemies.map(enemy => enemy.id), ["e1", "e2", "e3"].slice(0, active));
     assert.equal(state.remaining, total - active);
@@ -111,8 +111,8 @@ test("fresh defense starts with its stage count and reserves, without timed pick
   for (const mode of ["duel", "teams"]) assert.equal(Object.hasOwn(createState(mode), "classic"), false);
 });
 
-test("reinforcements keep wave pacing, stage accounting and exactly three carrier IDs", () => {
-  for (const [mode, interval, total] of [["solo", 75, 20], ["coop", 75, 20], ["coop4", 50, 24]]) {
+test("reinforcements keep wave pacing, stage accounting and mode-specific carrier IDs", () => {
+  for (const [mode, interval, total] of [["solo", 75, 20], ["coop", 75, 20], ["coop4", 40, 40]]) {
     let state = createState(mode);
     const seen = state.enemies.map(enemy => enemy.id);
     const carriers = [];
@@ -130,13 +130,15 @@ test("reinforcements keep wave pacing, stage accounting and exactly three carrie
       state = ready;
     }
     assert.equal(new Set(seen).size, total);
-    assert.deepEqual(carriers, ["e4", "e11", "e18"], mode);
+    const expected = mode === "coop4" ? ["e4", "e9", "e14", "e19", "e24", "e29", "e34", "e39"]
+      : ["e4", "e11", "e18"];
+    assert.deepEqual(carriers, expected, mode);
     assert.equal(step({ ...state, tick: state.tick + interval - 1 }, {}).classic.spawned, total);
   }
 });
 
 test("blocked and fully occupied enemy waves leave reserves and IDs in place", () => {
-  for (const [mode, capacity, interval] of [["solo", 3, 75], ["coop", 3, 75], ["coop4", 4, 50]]) {
+  for (const [mode, capacity, interval] of [["solo", 3, 75], ["coop", 3, 75], ["coop4", 5, 40]]) {
     const state = createState(mode);
     state.tick = interval - 1;
     const players = ENEMY_COLUMNS.map((column, index) => ({
@@ -197,7 +199,7 @@ test("solo, 2P and 4P clear the untouched prototype arena using only player inpu
   const scenarios = [
     [[...soloFrames(1)].at(-1), 1352, 2000, [3]],
     [playThrough("coop", 29), 1515, 2000, [1, 0]],
-    [playThrough("coop4", 0), 1127, 2400, [2, 3, 2, 2]],
+    [playThrough("coop4", 0), 1549, 4000, [2, 1, 1, 1]],
   ];
   for (const [state, tick, score, lives] of scenarios) {
     assert.deepEqual([state.phase, state.tick, state.score, state.baseAlive], ["won", tick, score, true]);

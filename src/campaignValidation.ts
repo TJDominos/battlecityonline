@@ -1,9 +1,9 @@
-import { reinforcementInterval } from "./ai.js";
 import { stageTick } from "./campaign.js";
-import { CARRIER_NUMBERS, defenseCount } from "./classic.js";
+import { carrierCount, defenseCount } from "./classic.js";
 import { classicDefense, initialDeployment } from "./classicValidation.js";
+import { reinforcementInterval } from "./coopWaves.js";
 import { POINTS_PER_ENEMY, defenseLoss } from "./defense.js";
-import type { Campaign, ClassicDefense, State, Tank } from "./model.js";
+import type { Campaign, ClassicDefense, Mode, State, Tank } from "./model.js";
 import { createState } from "./simulation.js";
 import { DEFAULT_PACK, LEGACY_PACK, STAGE_BREAK_TICKS, STAGE_COUNT, hasStagePack, stageTiles } from "./stages.js";
 
@@ -31,19 +31,34 @@ function freshStage(
     && state.players.every((player, index) => freshPlayer(player, fresh.players[index], completedStages));
 }
 
-function legalTiming(state: State, classic: ClassicDefense, campaign: Campaign, completedStages: number): boolean {
-  const initial = initialDeployment(state.mode);
-  const interval = reinforcementInterval(state.mode);
-  const minimumClear = (defenseCount(state.mode) - initial) * interval;
+function minimumClear(mode: Mode, stage: number): number {
+  return (defenseCount(mode, stage) - initialDeployment(mode)) * reinforcementInterval(mode, stage);
+}
+
+function precedingStages(mode: Mode, first: number, stage: number) {
+  let score = 0;
+  let ticks = 0;
+  let lifeAwards = 0;
+  for (let previous = first; previous < stage; previous++) {
+    const count = defenseCount(mode, previous);
+    score += count * POINTS_PER_ENEMY;
+    ticks += minimumClear(mode, previous) + STAGE_BREAK_TICKS;
+    lifeAwards += carrierCount(mode, count);
+  }
+  return { score, ticks, lifeAwards };
+}
+
+function legalTiming(state: State, classic: ClassicDefense, campaign: Campaign, minimumStartTick: number): boolean {
+  const { stage, startTick, advanceTicks } = campaign;
+  const interval = reinforcementInterval(state.mode, stage);
   const elapsed = stageTick(state);
   const cleared = state.enemies.length === 0 && state.remaining === 0;
-  const intermission = cleared && !defenseLoss(state) && campaign.stage < STAGE_COUNT;
-  if (completedStages === 0 ? campaign.startTick !== 0
-    : campaign.startTick < completedStages * (minimumClear + STAGE_BREAK_TICKS)) return false;
-  if (elapsed < 0 || classic.spawned > initial + Math.floor(elapsed / interval)) return false;
-  if (!intermission) return campaign.advanceTicks === 0;
-  const frozen = STAGE_BREAK_TICKS - campaign.advanceTicks;
-  return campaign.advanceTicks > 0 && elapsed - frozen >= minimumClear;
+  const intermission = cleared && !defenseLoss(state) && stage < STAGE_COUNT;
+  if (minimumStartTick === 0 ? startTick !== 0 : startTick < minimumStartTick) return false;
+  if (elapsed < 0 || classic.spawned > initialDeployment(state.mode) + Math.floor(elapsed / interval)) return false;
+  if (!intermission) return advanceTicks === 0;
+  const frozen = STAGE_BREAK_TICKS - advanceTicks;
+  return advanceTicks > 0 && elapsed - frozen >= minimumClear(state.mode, stage);
 }
 
 export function campaignDefense(
@@ -53,13 +68,14 @@ export function campaignDefense(
   const completedStages = stage - firstStage;
   if (pack !== DEFAULT_PACK && (state.mode !== "solo" || (pack !== LEGACY_PACK && !allowLocalCampaign)
     || !hasStagePack(pack))) return false;
-  if (completedStages < 0 || startScore !== completedStages * defenseCount(state.mode) * POINTS_PER_ENEMY
-    || !legalTiming(state, classic, campaign, completedStages)) return false;
+  if (completedStages < 0) return false;
+  const previous = precedingStages(state.mode, firstStage, stage);
+  if (startScore !== previous.score || !legalTiming(state, classic, campaign, previous.ticks)) return false;
   const tiles = stageTiles(stage, pack);
   return classicDefense(state, classic, {
     tiles,
     startScore,
-    previousLifeAwards: completedStages * CARRIER_NUMBERS.length,
+    previousLifeAwards: previous.lifeAwards,
     clearedPhase: stage === STAGE_COUNT ? "won" : "playing",
   }) && (stageTick(state) !== 0 || freshStage(state, classic, campaign, tiles, completedStages));
 }

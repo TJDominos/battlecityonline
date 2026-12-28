@@ -1,5 +1,5 @@
 import { MAP, TANK_RADIUS, cellAt, center, passable } from "./arena.js";
-import { CARRIER_NUMBERS, defenseCount } from "./classic.js";
+import { carrierCount, defenseCount, isCarrier } from "./classic.js";
 import { isShovelCell } from "./classicItems.js";
 import { POINTS_PER_ENEMY, STARTING_LIVES, defenseLoss } from "./defense.js";
 import { COLS, ROWS, TILE } from "./model.js";
@@ -22,7 +22,7 @@ const CLASSIC_ENEMY_KEYS = [...TANK_KEYS, "carrier"];
 const MAX_PLAYER_COOLDOWN = 14;
 const MAX_ENEMY_COOLDOWN = 50;
 const MAX_EFFECT_TICKS = 16;
-const CLASSIC_ENEMY_ID = /^e[1-9]\d?$/;
+const CLASSIC_ENEMY_ID = /^e[1-9]\d{0,2}$/;
 const MAX_PLAYER_SHELLS = 2;
 
 interface Position {
@@ -89,10 +89,6 @@ export function defenseTransients(state: State): boolean {
       && allowedKeys(effect, ["x", "y", "ttl"]) && effect.ttl > 0 && effect.ttl <= MAX_EFFECT_TICKS);
 }
 
-export function classicEnemyCapacity(mode: Mode): number {
-  return mode === "coop4" ? 4 : 3;
-}
-
 function enemyNumber(id: string, spawned: number): number {
   if (!CLASSIC_ENEMY_ID.test(id)) return 0;
   const number = Number(id.slice(1));
@@ -103,7 +99,7 @@ function classicEnemies(state: State, spawned: number): boolean {
   const ids = new Set(state.enemies.map(enemy => enemy.id));
   return ids.size === state.enemies.length && state.enemies.every(enemy => {
     const number = enemyNumber(enemy.id, spawned);
-    const carrier = CARRIER_NUMBERS.some(carrier => carrier === number) ? true : undefined;
+    const carrier = isCarrier(state.mode, number) ? true : undefined;
     return number > 0 && allowedKeys(enemy, CLASSIC_ENEMY_KEYS)
       && enemy.carrier === carrier && defenseEnemy(enemy, state.tiles);
   });
@@ -114,11 +110,15 @@ function legalMomentum(state: State, player: Tank): boolean {
     && !state.campaign?.advanceTicks && cellAt(state.tiles, player.x, player.y) === ICE);
 }
 
-function classicPlayers(state: State, spawned: number, previousLifeAwards: number): boolean {
-  const retiredCarriers = CARRIER_NUMBERS.filter(number => number <= spawned
-    && !state.enemies.some(enemy => enemy.id === `e${number}`)).length;
+function availableLifeAwards(state: State, classic: ClassicDefense): number {
+  const activeCarriers = state.enemies.filter(enemy => enemy.carrier).length;
+  const retiredCarriers = carrierCount(state.mode, classic.spawned) - activeCarriers;
+  const reservedDrops = state.mode === "coop4" ? (classic.pendingDrops ?? 0) + state.pickups.length : 0;
+  return retiredCarriers - reservedDrops;
+}
+
+function classicPlayers(state: State, lifeAwards: number): boolean {
   const totalLives = state.players.reduce((total, player) => total + player.lives, 0);
-  const lifeAwards = previousLifeAwards + retiredCarriers;
   return totalLives <= state.players.length * STARTING_LIVES + lifeAwards
     && state.players.every(player => allowedKeys(player, CLASSIC_PLAYER_KEYS) && defensePlayer(player)
       && legalMomentum(state, player) && player.lives <= STARTING_LIVES + lifeAwards && player.armor === false && player.rapidTicks === 0
@@ -136,7 +136,8 @@ function classicProjectiles(state: State, spawned: number): boolean {
 }
 
 function classicPickups(state: State): boolean {
-  return state.pickups.every(({ x, y }) => {
+  const unique = new Set(state.pickups.map(({ x, y }) => `${x},${y}`));
+  return unique.size === state.pickups.length && state.pickups.every(({ x, y }) => {
     const column = Math.floor(x / TILE);
     const row = Math.floor(y / TILE);
     return x === center(column) && y === center(row) && !isShovelCell(column, row);
@@ -149,10 +150,12 @@ export function initialDeployment(mode: Mode): number {
 
 export function classicDefense(state: State, classic: ClassicDefense, stage?: ClassicStageRules): boolean {
   const { spawned } = classic;
+  const lifeAwards = availableLifeAwards(state, classic);
   return allowedKeys(state, stage ? CAMPAIGN_KEYS : CLASSIC_KEYS) && spawned >= initialDeployment(state.mode)
-    && spawned + state.remaining === defenseCount(state.mode)
+    && spawned + state.remaining === defenseCount(state.mode, state.campaign?.stage)
     && state.score === (stage?.startScore ?? 0) + (spawned - state.enemies.length) * POINTS_PER_ENEMY
     && defenseTerrain(state.tiles, classic, stage?.tiles) && defensePhase(state, stage?.clearedPhase)
-    && classicEnemies(state, spawned) && classicPlayers(state, spawned, stage?.previousLifeAwards ?? 0)
+    && classicEnemies(state, spawned) && lifeAwards >= 0
+    && classicPlayers(state, lifeAwards + (stage?.previousLifeAwards ?? 0))
     && defenseTransients(state) && classicPickups(state) && classicProjectiles(state, spawned);
 }

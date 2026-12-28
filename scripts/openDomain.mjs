@@ -11,6 +11,7 @@ import { defenseCount } from "../.local/host/src/classic.js";
 import { POINTS_PER_ENEMY } from "../.local/host/src/defense.js";
 import { HZ } from "../.local/host/src/model.js";
 import { isRoomBattlefield } from "../.local/host/src/roomSnapshot.js";
+import { step } from "../.local/host/src/simulation.js";
 import { DEFAULT_PACK, STAGE_BREAK_TICKS, STAGE_COUNT, stageTiles } from "../.local/host/src/stages.js";
 
 const [a, b, c, d, e, f] = ["actor-a", "actor-b", "actor-c", "actor-d", "actor-e", "actor-f"];
@@ -266,6 +267,37 @@ test("four distinct players start a private table and duplicate or malformed com
   assert.equal(room.view(d).table.seat, "p4");
   assert.equal(room.view(d).table.participants.length, 4);
   assert.equal(room.view(f).table, undefined);
+});
+
+test("rejoining a four-player Stage 35 table resumes its next reinforcement at the same battle tick", async () => {
+  const room = new Domain([a, b, c, d]);
+  await room.step(room.create(a, 35, "coop4"));
+  const id = room.view(a).self.waitingTableId;
+  await room.step(room.enter(b, id), room.enter(c, id));
+  assert.equal(room.view(a).table, undefined);
+  await room.step(room.enter(d, id));
+  const view = () => room.view(a).table;
+  assert.equal(view().battlefield.campaign.stage, 35);
+  assert.equal(view().battlefield.remaining, 117);
+  let scheduled = view().battlefield;
+  while (scheduled.classic.spawned === 3 && scheduled.tick < 200) scheduled = step(scheduled, {});
+  assert.equal(scheduled.classic.spawned, 4);
+  assert.equal(scheduled.tick % 20, 0);
+  await room.elapse(scheduled.tick - 1);
+  const before = view().battlefield;
+  assert.equal(before.tick, scheduled.tick - 1);
+  assert.equal(before.classic.spawned, 3);
+  room.leave(d);
+  assert.equal(view().paused, true);
+  await room.elapse(24);
+  assert.deepEqual(view().battlefield, before);
+  room.join(d);
+  assert.equal(view().paused, false);
+  assert.deepEqual(room.view(d).table.battlefield, before);
+  await room.step();
+  assert.deepEqual(view().battlefield, scheduled);
+  assert.equal(view().battlefield.enemies.at(-1).carrier, true);
+  assert(isRoomBattlefield(JSON.parse(JSON.stringify(view().battlefield)), "coop4"));
 });
 
 test("queue cancellation, departure and timeout remove abandoned waiting rooms", async () => {
