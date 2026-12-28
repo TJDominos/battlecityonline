@@ -73,6 +73,15 @@ export interface ClassicDefense {
   shovelTicks: number;
 }
 
+export interface Campaign {
+  /** One-based stage number within the pack. */
+  stage: number;
+  startTick: number;
+  startScore: number;
+  advanceTicks: number;
+  pack: string;
+}
+
 export interface State {
   tick: number;
   seed: number;
@@ -90,4 +99,5 @@ export interface State {
   winner?: Team | null;
   remaining: number;
   classic?: ClassicDefense;
+  campaign?: Campaign;
 }
