@@ -2,6 +2,10 @@ export const COLS = 13;
 export const ROWS = 13;
 export const TILE = 32;
 export const HZ = 20;
+export const MAX_TANK_LEVEL = 3;
+export const MAX_RAPID_TICKS = 120;
+export const MAX_PICKUP_TICKS = 24;
+export const PICKUP_KINDS = ["star", "armor", "rapid"] as const;
 
 export type Direction = "up" | "down" | "left" | "right";
 export type Mode = "solo" | "coop" | "coop4" | "duel" | "teams";
@@ -9,6 +13,7 @@ export type RoomMode = Exclude<Mode, "solo">;
 export type Seat = "p1" | "p2" | "p3" | "p4";
 export type Team = "amber" | "cyan";
 export type Phase = "playing" | "won" | "lost" | "draw";
+export type PickupKind = typeof PICKUP_KINDS[number];
 
 export interface Input {
   dir: Direction | null;
@@ -28,6 +33,11 @@ export interface Tank {
   lastFireSeq: number;
   respawnTicks?: number;
   shieldTicks?: number;
+  level?: number;
+  armor?: boolean;
+  rapidTicks?: number;
+  pickupKind?: PickupKind;
+  pickupTicks?: number;
 }
 
 export interface Bullet {
@@ -43,8 +53,16 @@ export interface Effect {
   ttl: number;
 }
 
+export interface Pickup {
+  x: number;
+  y: number;
+  kind: PickupKind;
+  ttl: number;
+}
+
 export interface State {
   tick: number;
+  seed: number;
   mode: Mode;
   phase: Phase;
   score: number;
@@ -53,6 +71,7 @@ export interface State {
   enemies: Tank[];
   bullets: Bullet[];
   effects: Effect[];
+  pickups: Pickup[];
   baseAlive: boolean;
   enemyBaseAlive?: boolean;
   winner?: Team | null;

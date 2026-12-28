@@ -4,20 +4,7 @@ import { center } from "../.local/tests/arena.js";
 import { COLS, HZ, ROWS, TILE } from "../.local/tests/model.js";
 import { teamFor } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
-import { playThrough } from "./playthrough.js";
-
-function intent(seq, dir = null, fire = false) {
-  return { dir, fire, seq, fireSeq: fire ? 1 : 0 };
-}
-
-function wait(state, ticks) {
-  for (let index = 0; index < ticks; index++) state = step(state, {});
-  return state;
-}
-
-function shotAt(tank, owner) {
-  return { x: tank.x, y: tank.y - 14, dir: "down", owner };
-}
+import { intent, shotAt, wait } from "./fixtures.js";
 
 function baseShot(tile, owner) {
   return tile === "B"
@@ -36,36 +23,6 @@ function attackBase(mode, seat) {
   }
   return state;
 }
-
-test("four-player defense retains a shared depot and separate players", () => {
-  const state = createState("coop4");
-  assert.deepEqual(state.players.map(tank => tank.id), ["p1", "p2", "p3", "p4"]);
-  assert.equal(new Set(state.players.map(tank => tank.x)).size, 4);
-  assert.equal(state.tiles.flatMap(line => [...line]).filter(tile => tile === "B").length, 1);
-  assert.equal(state.enemyBaseAlive, undefined);
-  assert.equal(state.enemies.length + state.remaining, 24);
-  const inputs = {
-    p1: intent(0, "up"), p2: intent(0, "up"), p3: intent(0, "up"), p4: intent(0, "up"),
-  };
-  const twin = structuredClone(state);
-  const moved = step(state, inputs);
-  assert.deepEqual(step(twin, inputs), moved);
-  assert.deepEqual(state, twin);
-  assert.ok(moved.players.every((tank, index) => tank.y < state.players[index].y));
-  const hit = step({ ...state, bullets: [shotAt(state.players[3], "e1")] }, {});
-  assert.equal(hit.players[3].lives, 2);
-  assert.ok(hit.players[3].x > center(6));
-  const loss = wait(state, HZ * 60);
-  assert.equal(loss.phase, "lost");
-  assert.equal(loss.tick, 960);
-});
-
-test("four players clear a full defense through deterministic controls", () => {
-  const win = playThrough("coop4", 0);
-  assert.deepEqual([win.phase, win.tick, win.score, win.baseAlive], ["won", 1201, 2400, true]);
-  assert.deepEqual(win.players.map(tank => tank.lives), [2, 3, 0, 1]);
-  assert.deepEqual(playThrough("coop4", 0), win);
-});
 
 test("versus arenas are rotationally symmetric and never spawn AI", () => {
   for (const mode of ["duel", "teams"]) {

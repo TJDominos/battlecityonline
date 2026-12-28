@@ -13,19 +13,22 @@ function newPlayer(id: string, column: number): Tank {
   return makeTank(id, center(column), center(ROWS - 1), "up", 3);
 }
 
-export function createState(mode: Mode): State {
+export function createState(mode: Mode, seed = 1): State {
   const versus = isVersus(mode);
+  const players = versus ? createVersusPlayers(mode)
+    : seatsFor(mode).map((seat, index) => newPlayer(seat, PLAYER_COLUMNS[index]));
   const state: State = {
     tick: 0,
+    seed: seed >>> 0,
     mode,
     phase: "playing",
     score: 0,
     tiles: [...(versus ? VERSUS_MAP : MAP)],
-    players: versus ? createVersusPlayers(mode)
-      : seatsFor(mode).map((seat, index) => newPlayer(seat, PLAYER_COLUMNS[index])),
+    players: players.map(player => ({ ...player, level: 1, armor: false, rapidTicks: 0, pickupTicks: 0 })),
     enemies: [],
     bullets: [],
     effects: [],
+    pickups: [],
     baseAlive: true,
     remaining: 0,
   };
@@ -63,6 +66,7 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
     enemies: state.enemies.map(nextTank),
     bullets: state.bullets.map(bullet => ({ ...bullet })),
     effects: state.effects.filter(effect => effect.ttl > 1).map(effect => ({ ...effect, ttl: effect.ttl - 1 })),
+    pickups: state.pickups.map(pickup => ({ ...pickup })),
   };
   for (const player of next.players) advancePlayer(next, player, inputs[player.id]);
   const versus = isVersus(next.mode);
