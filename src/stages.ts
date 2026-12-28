@@ -2,23 +2,27 @@ import { MAP } from "./arena.js";
 import { HZ } from "./model.js";
 import { readStagePack } from "./packReader.js";
 import type { StageLayout, StagePack } from "./packReader.js";
+import { enhancedStage } from "./stageDetails.js";
 import { LATER_LAYOUTS } from "./stageLayouts.js";
 
 export const STAGE_COUNT = 35;
 export const STAGE_BREAK_TICKS = 3 * HZ;
-export const DEFAULT_PACK = "ironwood-v1";
+export const DEFAULT_PACK = "battle-v2";
+export const LEGACY_PACK = "ironwood-v1";
 
-const BUILT_IN_PACK: StagePack = {
-  id: DEFAULT_PACK,
+const LEGACY_STAGE_PACK: StagePack = {
+  id: LEGACY_PACK,
   stages: [
     { id: "Ironwood Depot", tiles: MAP },
     ...LATER_LAYOUTS.map(([id, ...rows]) => ({ id, tiles: [MAP[0], ...rows, ...MAP.slice(-2)] })),
   ],
 };
+const BUILT_IN_PACK: StagePack = { id: DEFAULT_PACK, stages: LEGACY_STAGE_PACK.stages.map(enhancedStage) };
 let localPack: StagePack | undefined;
 
 function findPack(id: string): StagePack | undefined {
   if (id === DEFAULT_PACK) return BUILT_IN_PACK;
+  if (id === LEGACY_PACK) return LEGACY_STAGE_PACK;
   return localPack?.id === id ? localPack : undefined;
 }
 

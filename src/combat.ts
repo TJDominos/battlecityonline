@@ -1,10 +1,11 @@
-import { COLS, ROWS, TILE } from "./model.js";
+import { TILE } from "./model.js";
 import type { Bullet, State, Tank } from "./model.js";
 import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn, writeCell } from "./arena.js";
 import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, canFireClassic, projectileSpeed, usesClassicProjectiles } from "./classic.js";
 import { isVersus, teamFor } from "./modes.js";
 import { defeatEnemy } from "./defense.js";
 import { dropClassicPickup, loseProgress } from "./pickups.js";
+import { isBrick, isSteel, occupiesPoint, outsideField, terrainAfterHit } from "./terrain.js";
 import { queueRespawn } from "./versus.js";
 
 function enemyOwner(owner: string): boolean {
@@ -29,32 +30,21 @@ function explode(state: State, x: number, y: number, ttl: number): void {
   state.effects.push({ x, y, ttl });
 }
 
-function destroyTile(state: State, bullet: Bullet): void {
-  const column = Math.floor(bullet.x / TILE);
-  const row = Math.floor(bullet.y / TILE);
-  writeCell(state.tiles, column, row, ".");
-}
-
 function hitTerrain(state: State, bullet: Bullet): boolean {
-  const tile = cellAt(state.tiles, bullet.x, bullet.y);
-  if (tile === "#") {
-    destroyTile(state, bullet);
-    explode(state, bullet.x, bullet.y, 9);
-    return true;
-  }
+  const { x, y } = bullet;
+  if (outsideField(x, y)) return true;
+  const tile = cellAt(state.tiles, x, y);
   if (tile === "B" || tile === "C") {
     hitBase(state, bullet, tile);
     return true;
   }
-  if (tile === "X") return hitSteel(state, bullet);
-  return false;
-}
-
-function hitSteel(state: State, bullet: Bullet): boolean {
-  if (bullet.x < 0 || bullet.y < 0 || bullet.x >= COLS * TILE || bullet.y >= ROWS * TILE) return true;
-  const breaksSteel = bullet.level === CLASSIC_LEVELS && usesClassicProjectiles(state, bullet.owner);
-  if (breaksSteel) destroyTile(state, bullet);
-  explode(state, bullet.x, bullet.y, breaksSteel ? 9 : 5);
+  const brick = isBrick(tile);
+  if ((!brick && !isSteel(tile)) || !occupiesPoint(tile, x, y)) return false;
+  const breaksTile = brick || (bullet.level === CLASSIC_LEVELS && usesClassicProjectiles(state, bullet.owner));
+  if (breaksTile) {
+    writeCell(state.tiles, Math.floor(x / TILE), Math.floor(y / TILE), terrainAfterHit(tile, bullet.dir));
+  }
+  explode(state, x, y, breaksTile ? 9 : 5);
   return true;
 }
 
@@ -105,6 +95,7 @@ function hitTank(state: State, bullet: Bullet): boolean {
   explode(state, target.x, target.y, 13);
   target.lives--;
   if (hostile) {
+    delete target.iceTicks;
     loseProgress(target, state.classic !== undefined);
     if (target.lives > 0) tryRespawn(state, target);
   }

@@ -3,7 +3,7 @@ import { HZ } from "./model.js";
 import type { State } from "./model.js";
 import { LOCAL_SLOT_KEY, SCHEMA_VERSION, SLOT, captureCheckpoint, parseLocalSlot, readCheckpoint } from "./saveState.js";
 import type { SoloCheckpoint } from "./saveState.js";
-import { DEFAULT_PACK, hasStagePack } from "./stages.js";
+import { hasStagePack } from "./stages.js";
 import { isRecord } from "./stateValidation.js";
 
 const AUTOSAVE_TICKS = 5 * HZ;
@@ -188,7 +188,7 @@ class SoloProgress {
       return Promise.resolve();
     }
     const sequence = ++this.sequence;
-    if (!this.loaded && state.campaign && state.campaign.pack !== DEFAULT_PACK) {
+    if (!this.loaded && state.campaign?.pack.startsWith("local-")) {
       return this.initialized.then(() => {
         if (sequence === this.sequence && this.source?.kind === "local") return this.queue(saved, sequence, flush);
       });
@@ -226,7 +226,7 @@ class SoloProgress {
       return;
     }
     if (previous && (previous.phase !== "playing" || state.tick < previous.tick)) this.nextAutosave = AUTOSAVE_TICKS;
-    const atStageStart = state.campaign && state.campaign.stage > 1 && state.campaign.startTick === state.tick
+    const atStageStart = state.campaign && state.campaign.startTick > 0 && state.campaign.startTick === state.tick
       && (previous?.tick !== state.tick || previous.campaign?.stage !== state.campaign.stage);
     if (!atStageStart && state.tick < this.nextAutosave) return;
     this.nextAutosave = state.tick + AUTOSAVE_TICKS;

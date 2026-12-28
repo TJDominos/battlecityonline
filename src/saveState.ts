@@ -63,11 +63,12 @@ function isSoloState(value: unknown, allowLocalCampaign: boolean): value is Stat
 }
 
 function summarize(state: State): SaveSummary {
+  const fullClear = state.phase === "won" && (state.campaign?.firstStage ?? 1) === 1;
   return {
     level: state.players[0].level ?? 1,
     score: state.score,
     playTimeSec: Math.floor(state.tick / HZ),
-    milestones: state.phase === "won" ? ["solo_cleared"] : [],
+    milestones: fullClear ? ["solo_cleared"] : [],
     leaderboards: [],
   };
 }

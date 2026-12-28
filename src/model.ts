@@ -43,6 +43,7 @@ export interface Tank {
   pickupKind?: PickupKind;
   pickupTicks?: number;
   helmetTicks?: number;
+  iceTicks?: number;
   carrier?: boolean;
 }
 

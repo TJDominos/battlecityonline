@@ -5,6 +5,7 @@ import { POINTS_PER_ENEMY, STARTING_LIVES, defenseLoss } from "./defense.js";
 import { COLS, ROWS, TILE } from "./model.js";
 import type { ClassicDefense, Mode, State, Tank } from "./model.js";
 import { PICKUP_LIFETIME } from "./pickups.js";
+import { ICE, legalTerrainChange, tankFitsTerrain } from "./terrain.js";
 
 export const STATE_KEYS = [
   "tick", "seed", "mode", "phase", "score", "tiles", "players", "enemies",
@@ -16,7 +17,7 @@ export const MAX_TRANSIENTS = 256;
 
 const CLASSIC_KEYS = [...STATE_KEYS, "classic"];
 const CAMPAIGN_KEYS = [...CLASSIC_KEYS, "campaign"];
-const CLASSIC_PLAYER_KEYS = [...PLAYER_KEYS, "helmetTicks"];
+const CLASSIC_PLAYER_KEYS = [...PLAYER_KEYS, "helmetTicks", "iceTicks"];
 const CLASSIC_ENEMY_KEYS = [...TANK_KEYS, "carrier"];
 const MAX_PLAYER_COOLDOWN = 14;
 const MAX_ENEMY_COOLDOWN = 50;
@@ -52,8 +53,7 @@ export function onField({ x, y }: Position, margin = 0): boolean {
 }
 
 export function roomForTank(tiles: readonly string[], tank: Tank): boolean {
-  return onField(tank, TANK_RADIUS) && [-TANK_RADIUS, TANK_RADIUS - 1].every(dx =>
-    [-TANK_RADIUS, TANK_RADIUS - 1].every(dy => passable(cellAt(tiles, tank.x + dx, tank.y + dy))));
+  return onField(tank, TANK_RADIUS) && tankFitsTerrain(tiles, tank.x, tank.y, TANK_RADIUS);
 }
 
 export function defensePhase(state: State, cleared: "playing" | "won" = "won"): boolean {
@@ -66,7 +66,7 @@ export function defenseTerrain(tiles: readonly string[], classic?: ClassicDefens
   return layout.every((row, y) => [...row].every((original, x) => {
     const tile = tiles[y][x];
     if (classic && isShovelCell(x, y)) return tile === "." || tile === (classic.shovelTicks > 0 ? "X" : "#");
-    return tile === original || (tile === "." && (original === "#" || (classic !== undefined && original === "X")));
+    return legalTerrainChange(original, tile, classic !== undefined);
   }));
 }
 
@@ -109,6 +109,11 @@ function classicEnemies(state: State, spawned: number): boolean {
   });
 }
 
+function legalMomentum(state: State, player: Tank): boolean {
+  return player.iceTicks === undefined || (player.lives > 0 && state.phase === "playing"
+    && !state.campaign?.advanceTicks && cellAt(state.tiles, player.x, player.y) === ICE);
+}
+
 function classicPlayers(state: State, spawned: number, previousLifeAwards: number): boolean {
   const retiredCarriers = CARRIER_NUMBERS.filter(number => number <= spawned
     && !state.enemies.some(enemy => enemy.id === `e${number}`)).length;
@@ -116,7 +121,7 @@ function classicPlayers(state: State, spawned: number, previousLifeAwards: numbe
   const lifeAwards = previousLifeAwards + retiredCarriers;
   return totalLives <= state.players.length * STARTING_LIVES + lifeAwards
     && state.players.every(player => allowedKeys(player, CLASSIC_PLAYER_KEYS) && defensePlayer(player)
-      && player.lives <= STARTING_LIVES + lifeAwards && player.armor === false && player.rapidTicks === 0
+      && legalMomentum(state, player) && player.lives <= STARTING_LIVES + lifeAwards && player.armor === false && player.rapidTicks === 0
       && (player.lives > 0 ? roomForTank(state.tiles, player) : onField(player, TANK_RADIUS)));
 }
 

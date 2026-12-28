@@ -17,9 +17,9 @@ DEPOT = (SIZE // 2, SIZE - 1)
 DEPOT_WALLS = ((5, 11), (6, 11), (7, 11), (5, 12), (7, 12))
 SPAWNS = ((1, 0), (6, 0), (11, 0), (2, 12), (4, 12), (8, 12), (10, 12))
 NEIGHBORS = ((1, 0), (0, 1), (-1, 0), (0, -1))
-OPEN_GROUND = frozenset(".*")
-ROUTE_TERRAIN = OPEN_GROUND | {"#"}
-TERRAIN = ROUTE_TERRAIN | {"X", "~", "B"}
+OPEN_GROUND = frozenset(".*I")
+ROUTE_TERRAIN = OPEN_GROUND | frozenset("#+urdl")
+TERRAIN = ROUTE_TERRAIN | frozenset("X=URDL~B")
 
 
 def unique_symbols(entries):
@@ -36,7 +36,7 @@ def validate_legend(legend):
         if len(symbol) != 1 or not symbol.isprintable():
             raise ValueError("legend keys must each be one printable character")
         if not isinstance(tile, str) or tile not in TERRAIN:
-            raise ValueError("legend values must be one of . # X ~ * B")
+            raise ValueError(f"legend values must be one of {' '.join(sorted(TERRAIN))}")
     return legend
 
 
@@ -52,6 +52,11 @@ def read_legend(source):
     return validate_legend(json.loads(text, object_pairs_hook=unique_symbols))
 
 
+def centered_entry(tile, delta_column):
+    # A tile-center shot misses upper brick horizontally and left brick vertically.
+    return not (tile == "u" and delta_column or tile == "l" and not delta_column)
+
+
 def depot_routes(tiles):
     entrance = (DEPOT[0], DEPOT[1] - 1)
     reachable = {entrance}
@@ -59,6 +64,8 @@ def depot_routes(tiles):
     while pending:
         column, row = pending.pop()
         for delta_column, delta_row in NEIGHBORS:
+            if not centered_entry(tiles[row][column], delta_column):
+                continue
             x, y = column + delta_column, row + delta_row
             if (0 <= x < SIZE and 0 <= y < SIZE and tiles[y][x] in ROUTE_TERRAIN
                     and (x, y) not in reachable):

@@ -120,7 +120,7 @@ function checkSelectedStart() {
   roundTrip(last);
   const final = roundTrip(clearStage(last));
   assert.equal(final.data.resumable, false);
-  assert.deepEqual(final.summary.milestones, ["solo_cleared"]);
+  assert.deepEqual(final.summary.milestones, []);
   assert.equal(final.summary.score, stageScore);
 }
 

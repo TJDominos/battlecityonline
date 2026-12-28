@@ -8,6 +8,7 @@ import {
 import type { Campaign, ClassicDefense, Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { STAGE_BREAK_TICKS, STAGE_COUNT } from "./stages.js";
+import { BASE_TERRAIN, DEFENSE_TERRAIN, ICE_COAST_TICKS, terrainRow } from "./terrain.js";
 
 const MAX_UINT32 = 0xffff_ffff;
 
@@ -55,6 +56,7 @@ function tank(value: unknown, classic: boolean, expectedId?: string): boolean {
     && (value.respawnTicks === undefined || isInteger(value.respawnTicks))
     && (value.shieldTicks === undefined || isInteger(value.shieldTicks))
     && tankProgression(value, classic)
+    && (!("iceTicks" in value) || (classic && isInteger(value.iceTicks, 1, ICE_COAST_TICKS)))
     && (classic ? (!("helmetTicks" in value) || isInteger(value.helmetTicks, 0, HELMET_TICKS))
       : !("helmetTicks" in value) && !("carrier" in value));
 }
@@ -74,14 +76,14 @@ function result(state: Record<string, unknown>, mode: Mode): boolean {
 
 function battlefieldShape(value: Record<string, unknown>, mode: Mode, classic: boolean): value is Record<string, unknown> & State {
   const roster = seatsFor(mode);
-  const symbols = isVersus(mode) ? /^[.#X~*BC]+$/ : /^[.#X~*B]+$/;
+  const alphabet = classic ? DEFENSE_TERRAIN : BASE_TERRAIN + (isVersus(mode) ? "C" : "");
   return isInteger(value.tick) && value.mode === mode
     && isInteger(value.seed, 0, MAX_UINT32) && Array.isArray(value.pickups)
     && value.pickups.every(item => pickup(item, classic))
     && isInteger(value.score) && isInteger(value.remaining) && typeof value.baseAlive === "boolean"
     && result(value, mode)
     && Array.isArray(value.tiles) && value.tiles.length === ROWS
-    && value.tiles.every(row => typeof row === "string" && row.length === COLS && symbols.test(row))
+    && value.tiles.every(row => terrainRow(row, alphabet))
     && Array.isArray(value.players) && value.players.length === roster.length
     && value.players.every((player, index) => tank(player, classic, roster[index]))
     && Array.isArray(value.enemies) && value.enemies.every(enemy => tank(enemy, classic))

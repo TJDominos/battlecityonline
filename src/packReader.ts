@@ -1,6 +1,7 @@
 import { DELTA, DIRECTIONS, ENEMY_COLUMNS, PLAYER_COLUMNS, passable } from "./arena.js";
 import { SHOVEL_PERIMETER } from "./classicItems.js";
 import { COLS, ROWS } from "./model.js";
+import { DEFENSE_TERRAIN, routeTile, terrainRow } from "./terrain.js";
 
 export interface StageLayout {
   readonly id: string;
@@ -19,7 +20,6 @@ interface LocalStage extends StageLayout {
 const PACK_VERSION = 1;
 const HEADER_LENGTH = 20;
 const STAGE_ID = /^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$/;
-const TILE_ROW = /^[.#X~*B]+$/;
 const DEPOT_COLUMN = Math.floor(COLS / 2);
 const DEPOT_ROW = ROWS - 1;
 const SPAWN_ZONES = [
@@ -50,11 +50,12 @@ function depotRoutes(tiles: readonly string[]): Set<number> {
   const pending = [entrance];
   for (const [column, row] of pending) {
     for (const direction of DIRECTIONS) {
+      if (!routeTile(tiles[row][column], direction)) continue;
       const [dx, dy] = DELTA[direction];
       const next: Cell = [column + dx, row + dy];
       const tile = tiles[next[1]]?.[next[0]] ?? "X";
       const key = cellKey(...next);
-      if ((!passable(tile) && tile !== "#") || seen.has(key)) continue;
+      if (!routeTile(tile) || seen.has(key)) continue;
       seen.add(key);
       pending.push(next);
     }
@@ -94,8 +95,8 @@ function readTiles(value: unknown, id: string): string[] {
     throw new Error(`Stage ${id} needs ${ROWS} terrain rows.`);
   }
   return Array.from(value, (row: unknown) => {
-    if (typeof row !== "string" || row.length !== COLS || !TILE_ROW.test(row)) {
-      throw new Error(`Stage ${id} needs ${COLS} terrain cells per row using . # X ~ * B.`);
+    if (!terrainRow(row)) {
+      throw new Error(`Stage ${id} needs ${COLS} terrain cells per row using ${DEFENSE_TERRAIN}.`);
     }
     return row;
   });

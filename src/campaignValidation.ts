@@ -5,7 +5,7 @@ import { classicDefense, initialDeployment } from "./classicValidation.js";
 import { POINTS_PER_ENEMY, defenseLoss } from "./defense.js";
 import type { Campaign, ClassicDefense, State, Tank } from "./model.js";
 import { createState } from "./simulation.js";
-import { DEFAULT_PACK, STAGE_BREAK_TICKS, STAGE_COUNT, hasStagePack, stageTiles } from "./stages.js";
+import { DEFAULT_PACK, LEGACY_PACK, STAGE_BREAK_TICKS, STAGE_COUNT, hasStagePack, stageTiles } from "./stages.js";
 
 function sameTank(actual: Tank, expected: Tank): boolean {
   const keys = Object.keys(actual) as (keyof Tank)[];
@@ -51,7 +51,8 @@ export function campaignDefense(
 ): boolean {
   const { stage, pack, startScore, firstStage = 1 } = campaign;
   const completedStages = stage - firstStage;
-  if (pack !== DEFAULT_PACK && (!allowLocalCampaign || state.mode !== "solo" || !hasStagePack(pack))) return false;
+  if (pack !== DEFAULT_PACK && (state.mode !== "solo" || (pack !== LEGACY_PACK && !allowLocalCampaign)
+    || !hasStagePack(pack))) return false;
   if (completedStages < 0 || startScore !== completedStages * defenseCount(state.mode) * POINTS_PER_ENEMY
     || !legalTiming(state, classic, campaign, completedStages)) return false;
   const tiles = stageTiles(stage, pack);

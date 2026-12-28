@@ -1,6 +1,6 @@
 import { ROWS } from "./model.js";
 import type { Input, Mode, State, Tank } from "./model.js";
-import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
+import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, cellAt, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
 import { advanceStageBreak, resolveDefense, startStage } from "./campaign.js";
 import { defenseCount, deployClassicEnemy } from "./classic.js";
@@ -10,9 +10,11 @@ import { STARTING_LIVES } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { PICKUP_REACH, advancePickups, collectClassicPickup, playerCooldown } from "./pickups.js";
 import { DEFAULT_PACK } from "./stages.js";
+import { ICE, ICE_COAST_TICKS } from "./terrain.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
 
 const PLAYER_SPEED = 3;
+const ICE_COAST_SPEED = 2;
 
 interface PlayerAction {
   player: Tank;
@@ -55,8 +57,26 @@ export function createCampaign(mode: Mode, seed = 1, pack = DEFAULT_PACK, firstS
   return isVersus(mode) ? state : startStage(state, firstStage, pack, firstStage);
 }
 
+function onIce(state: State, player: Tank): boolean {
+  return cellAt(state.tiles, player.x, player.y) === ICE;
+}
+
+function coastOnIce(state: State, player: Tank): boolean {
+  for (let distance = 0; distance < ICE_COAST_SPEED; distance++) {
+    if (!moveTank(state, player, player.dir, 1) || !onIce(state, player)) return false;
+  }
+  return true;
+}
+
 function movePlayer(state: State, { player, input }: PlayerAction): void {
-  if (input.dir) moveTank(state, player, input.dir, PLAYER_SPEED);
+  const drift = player.iceTicks ?? 0;
+  const changingDirection = input.dir !== null && input.dir !== player.dir;
+  delete player.iceTicks;
+  if (!input.dir && (drift === 0 || !onIce(state, player))) return;
+  const moved = input.dir ? moveTank(state, player, input.dir, PLAYER_SPEED) : coastOnIce(state, player);
+  if (!moved || !onIce(state, player) || (changingDirection && drift > 0)) return;
+  const remaining = input.dir ? ICE_COAST_TICKS : drift - 1;
+  if (remaining > 0) player.iceTicks = remaining;
 }
 
 function movePlayers(state: State, actions: readonly PlayerAction[]): void {
@@ -90,7 +110,10 @@ function advancePlayers(state: State, inputs: Readonly<Record<string, Input>>): 
   const actions: PlayerAction[] = [];
   for (const player of state.players) {
     const input = inputs[player.id];
-    if (player.lives === 0 || !input || input.seq <= player.lastSeq) continue;
+    if (player.lives === 0 || !input || input.seq <= player.lastSeq) {
+      delete player.iceTicks;
+      continue;
+    }
     player.lastSeq = input.seq;
     actions.push({ player, input });
   }
@@ -161,6 +184,12 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
   if (versus) {
     resolveVersus(next);
     if (next.phase === "playing") respawnReadyPlayers(next);
-  } else resolveDefense(next);
+  } else {
+    resolveDefense(next);
+    for (const player of next.players) {
+      if (player.iceTicks !== undefined
+        && (next.phase !== "playing" || next.campaign?.advanceTicks || !onIce(next, player))) delete player.iceTicks;
+    }
+  }
   return next;
 }

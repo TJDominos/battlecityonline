@@ -1,11 +1,12 @@
 import { COLS, TILE } from "./model.js";
 import type { Direction, Mode, State, Tank } from "./model.js";
 import {
-  DELTA, DIRECTIONS, ENEMY_COLUMNS, TANK_RADIUS, cellAt, center, makeTank, moveTank, passable, touchesTank,
+  DELTA, DIRECTIONS, ENEMY_COLUMNS, TANK_RADIUS, cellAt, center, makeTank, moveTank, touchesTank,
 } from "./arena.js";
 import { fire } from "./combat.js";
 import { deployClassicEnemy } from "./classic.js";
 import { stageTick } from "./campaign.js";
+import { isBrick, routeTile } from "./terrain.js";
 
 type Cell = readonly [column: number, row: number];
 
@@ -46,11 +47,11 @@ function neighbor([x, y]: Cell, dir: Direction): Cell {
   return [x + dx, y + dy];
 }
 
-function canTraverse(state: State, tank: Tank, cell: Cell): boolean {
+function canTraverse(state: State, tank: Tank, cell: Cell, direction?: Direction): boolean {
   const x = center(cell[0]);
   const y = center(cell[1]);
   const tile = cellAt(state.tiles, x, y);
-  return (passable(tile) || tile === "#") && !state.enemies.some(other =>
+  return routeTile(tile, direction) && !state.enemies.some(other =>
     other.id !== tank.id && touchesTank(x, y, other, TANK_RADIUS * 2),
   );
 }
@@ -60,7 +61,9 @@ function routesTo(state: State, tank: Tank, target: Cell): Map<number, number> {
   const queue = [target];
   for (const cell of queue) {
     const distance = distances.get(cellKey(cell)) ?? 0;
+    const tile = state.tiles[cell[1]][cell[0]];
     for (const dir of DIRECTIONS) {
+      if (isBrick(tile) && !routeTile(tile, dir)) continue;
       const next = neighbor(cell, dir);
       if (!canTraverse(state, tank, next) || distances.has(cellKey(next))) continue;
       distances.set(cellKey(next), distance + 1);
@@ -83,7 +86,7 @@ function travelDirection(state: State, tank: Tank, target: Cell): Direction | un
   const alternate: Direction[] = [];
   for (const dir of [tank.dir, ...DIRECTIONS.filter(value => value !== tank.dir)]) {
     const next = neighbor(cell, dir);
-    if (!canTraverse(state, tank, next)) continue;
+    if (!canTraverse(state, tank, next, dir)) continue;
     if ((distances.get(cellKey(next)) ?? Infinity) < here) return dir;
     alternate.push(dir);
   }
@@ -121,7 +124,7 @@ function updateEnemy(state: State, enemy: Tank): void {
   const ahead = cellAt(state.tiles, enemy.x + dx * TILE, enemy.y + dy * TILE);
   const threatensBase = enemy.dir === "down" && Math.abs(enemy.x - center(BASE[0])) < TANK_RADIUS;
   if (threatensBase && stageTick(state) < baseAttackTick(state)) return;
-  if (aimingAt(enemy, target) || ahead === "#") fire(state, enemy, 38 + enemyNumber(enemy) % 13);
+  if (aimingAt(enemy, target) || isBrick(ahead)) fire(state, enemy, 38 + enemyNumber(enemy) % 13);
 }
 
 export function reinforcementInterval(mode: Mode): number {

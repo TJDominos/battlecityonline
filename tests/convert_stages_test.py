@@ -11,6 +11,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 CONVERTER = run_path(str(Path(__file__).resolve().parents[1] / "scripts/convert-stages.py"))
 HEADER = "T7" * 9 + " α"
 LEGEND = {"g": ".", "r": "#", "i": "X", "w": "~", "f": "*", "d": "B", "W": "~"}
+EXTENDED_LEGEND = dict(zip("ABCDEFGHIJK", "IurdlURDL+="))
 
 
 def stage_rows(index):
@@ -60,6 +61,23 @@ class ConvertStagesTest(unittest.TestCase):
         self.assertEqual(self.source.read_bytes(), input_bytes)
         self.assertEqual(self.legend.read_text(encoding="utf-8"), json.dumps(LEGEND))
         self.assertEqual(list(self.output.parent.iterdir()), [self.output])
+
+    def test_explicit_extended_terrain_legend_and_directional_route(self):
+        legend = {**LEGEND, **EXTENDED_LEGEND}
+        self.legend.write_text(json.dumps(legend), encoding="utf-8")
+        rows = stage_rows(0)
+        extended = "ABCDEFGHIJK"
+        rows[0][1] = "A"
+        rows[6][1:12] = extended
+        write_pack(self.source, replacements={0: rows})
+        self.assertEqual(self.convert(), 35)
+        first = json.loads(self.output.read_text(encoding="utf-8"))["stages"][0]
+        self.assertEqual(first["tiles"][0][1], "I")
+        self.assertEqual(first["tiles"][6][1:12], "IurdlURDL+=")
+        rows[2] = list("iiiiiiEiiiiii")
+        write_pack(self.source, replacements={0: rows})
+        with self.assertRaisesRegex(ValueError, "route from spawn"):
+            self.convert()
 
     def test_rejects_incomplete_campaign(self):
         write_pack(self.source, stages=34)
