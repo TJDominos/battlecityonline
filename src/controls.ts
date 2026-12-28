@@ -1,4 +1,4 @@
-import type { Direction, Input, Tank } from "./model.js";
+import type { Direction, Input, Seat, Tank } from "./model.js";
 
 type Action = Direction | "fire";
 type Layout = "solo" | "coop" | "off";
@@ -62,7 +62,7 @@ export class Controls {
     this.show("off");
   }
 
-  show(layout: Layout, seat: "p1" | "p2" = "p1"): void {
+  show(layout: Layout, seat: Seat = "p1"): void {
     if (layout === "off") this.clear();
     this.layout = layout;
     this.region.hidden = layout === "off";
@@ -83,7 +83,7 @@ export class Controls {
     this.p2.reset();
   }
 
-  private label(device: HTMLElement, seat: "p1" | "p2"): void {
+  private label(device: HTMLElement, seat: Seat): void {
     device.classList.toggle("cyan", seat === "p2");
     device.setAttribute("aria-label", seat === "p2" ? "Cyan tank" : "Amber tank");
   }

@@ -1,14 +1,13 @@
 import { drawWordmark } from "./art.js";
 import { Controls } from "./controls.js";
-import type { Mode, State } from "./model.js";
+import type { Mode, Seat, State } from "./model.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
 import { createState, step } from "./simulation.js";
 import "./style.css";
 
-type Seat = "p1" | "p2";
 type RoomRun = { kind: "room"; status: string; seat?: Seat; link?: ReturnType<typeof joinRoom> };
-type Run = { kind: "menu" } | { kind: "local"; mode: Mode } | RoomRun;
+type Run = { kind: "menu" } | { kind: "local"; mode: Extract<Mode, "solo" | "coop"> } | RoomRun;
 
 const ROOM_LABELS: Record<string, string> = {
   connecting: "Connecting to the room…",

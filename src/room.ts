@@ -1,9 +1,8 @@
 import { getRandseedGameId, RoomClient } from "#browser-sdk";
 import type { RoomSnapshot } from "#browser-sdk";
 import { COLS, ROWS } from "./model.js";
-import type { Input, State } from "./model.js";
+import type { Input, RoomMode, Seat, State } from "./model.js";
 
-type Seat = "p1" | "p2";
 type StateListener = (state: State, seat: Seat) => void;
 
 function object(value: unknown): value is Record<string, unknown> {
@@ -68,6 +67,7 @@ function reportStatus(signal: AbortSignal, change: (status: string) => void) {
 export function joinRoom(
   onState: StateListener,
   onStatus: (status: string) => void,
+  mode: RoomMode = "coop",
 ): { send(input: Input): void; close(): void } {
   const session = new AbortController();
   const local = import.meta.env.DEV
@@ -88,6 +88,7 @@ export function joinRoom(
     if (room?.status === "connected") report("connected");
   };
   const connect = async () => {
+    if (mode !== "coop") throw new Error("This room mode is not available yet.");
     if (!getRandseedGameId()) throw new Error("Open the RandSeed game page or start the local room server.");
     if (local) await joinLocalSession(session.signal);
     if (session.signal.aborted) return;

@@ -4,8 +4,11 @@ export const TILE = 32;
 export const HZ = 20;
 
 export type Direction = "up" | "down" | "left" | "right";
-export type Mode = "solo" | "coop";
-export type Phase = "playing" | "won" | "lost";
+export type Mode = "solo" | "coop" | "coop4" | "duel" | "teams";
+export type RoomMode = Exclude<Mode, "solo">;
+export type Seat = "p1" | "p2" | "p3" | "p4";
+export type Team = "amber" | "cyan";
+export type Phase = "playing" | "won" | "lost" | "draw";
 
 export interface Input {
   dir: Direction | null;
@@ -23,6 +26,8 @@ export interface Tank {
   cooldown: number;
   lastSeq: number;
   lastFireSeq: number;
+  respawnTicks?: number;
+  shieldTicks?: number;
 }
 
 export interface Bullet {
@@ -49,5 +54,7 @@ export interface State {
   bullets: Bullet[];
   effects: Effect[];
   baseAlive: boolean;
+  enemyBaseAlive?: boolean;
+  winner?: Team | null;
   remaining: number;
 }
