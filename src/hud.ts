@@ -1,0 +1,127 @@
+import { HZ } from "./model.js";
+import type { Mode, RoomMode, Seat, State } from "./model.js";
+import { isVersus, seatsFor, teamFor } from "./modes.js";
+
+export const ROOM_TITLES: Record<RoomMode, string> = {
+  coop: "Room co-op",
+  coop4: "4-player co-op",
+  duel: "1v1",
+  teams: "2v2",
+};
+
+const SEAT_NAMES: Record<Seat, string> = {
+  p1: "Amber",
+  p2: "Cyan",
+  p3: "Jade",
+  p4: "Violet",
+};
+
+export function element<T extends HTMLElement = HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error("Missing element " + id);
+  return found as T;
+}
+
+export function text(target: HTMLElement, value: string): void {
+  if (target.textContent !== value) target.textContent = value;
+}
+
+function setText(id: string, value: string): void {
+  text(element(id), value);
+}
+
+export function seatName(mode: Mode, seat: Seat): string {
+  const team = teamFor(mode, seat);
+  if (!team) return SEAT_NAMES[seat];
+  const name = team === "amber" ? "Amber" : "Cyan";
+  return mode === "teams" ? `${name} ${seat === "p3" || seat === "p4" ? 2 : 1}` : name;
+}
+
+export function roomStatusText(mode: RoomMode, status: string, seat?: Seat): string {
+  if (status === "connected" && seat) return `Room connected. You are ${seatName(mode, seat)}.`;
+  if (status === "matching" && mode === "duel") return "Waiting for an opponent…";
+  if (status === "matching" && seatsFor(mode).length === 2) return "Waiting for a teammate…";
+  if (status === "matching") return `Waiting for ${seatsFor(mode).length} players…`;
+  if (status === "connecting") return "Connecting to the room…";
+  if (status === "reconnecting") return "Connection interrupted. Reconnecting…";
+  if (status === "closed") return "The room has closed.";
+  return status.replace(/^error: /, "");
+}
+
+function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): readonly [string, string] {
+  if (state.phase === "draw") return ["Draw", "Both bases were destroyed."];
+  if (state.phase !== "playing") {
+    if (mode && isVersus(mode)) {
+      const won = seat && teamFor(mode, seat) === state.winner;
+      return won
+        ? ["Victory", "Your team destroyed the opposing base."]
+        : ["Defeat", "The opposing team destroyed your base."];
+    }
+    return state.phase === "won"
+      ? ["Depot defended", "Enemy armor cleared."]
+      : ["Mission lost", "Your defense line has fallen."];
+  }
+  const title = mode ? ROOM_TITLES[mode] : "Defend the depot";
+  return [title, mode && isVersus(mode)
+    ? "Defend your base and destroy the opposing base."
+    : "Keep your base intact and clear the enemy armor."];
+}
+
+export function renderBriefing(state: State, mode?: RoomMode, seat?: Seat): void {
+  const [title, message] = battleMessage(state, mode, seat);
+  setText("mission-title", title);
+  setText("mission-text", message);
+}
+
+function renderCoopHud(state: State, mode: Mode): void {
+  setText("score", String(state.score).padStart(4, "0"));
+  setText("enemies", String(state.enemies.length + state.remaining).padStart(2, "0"));
+  setText("p1-lives", String(state.players[0]?.lives ?? "—"));
+  setText("p2-lives", String(state.players[1]?.lives ?? "—"));
+  if (mode === "coop4") {
+    const total = state.players.reduce((sum, player) => sum + player.lives, 0);
+    setText("team-lives", state.mode === mode ? String(total) : "—");
+  }
+  setText("base-status", state.baseAlive ? "Base secure" : "Base lost");
+  element("base-status").dataset.lost = String(!state.baseAlive);
+}
+
+function setBase(team: "amber" | "cyan", alive: boolean | undefined, ownTeam: string | null): void {
+  const base = element(team + "-base");
+  text(base, alive === undefined ? "—" : alive ? "Secure" : "Lost");
+  base.dataset.lost = String(alive === false);
+  const name = team === "amber" ? "Amber" : "Cyan";
+  setText(team + "-base-label", ownTeam === team ? `Your base · ${name}` : `${name} base`);
+}
+
+function tankStatus(state: State, seat?: Seat): string {
+  const tank = state.players.find(player => player.id === seat);
+  if (!tank) return "—";
+  if (tank.lives <= 0) {
+    const ticks = tank.respawnTicks ?? 0;
+    return ticks > 0 ? `Respawn ${(ticks / HZ).toFixed(1)}s` : "Spawn blocked";
+  }
+  return tank.shieldTicks ? "Shielded" : "Ready";
+}
+
+export function renderHud(state: State, mode: Mode, seat?: Seat): void {
+  const versus = isVersus(mode);
+  const squad = mode === "coop4";
+  const visibility = {
+    "score-card": !versus, "enemies-card": !versus,
+    "p1-card": !versus && !squad, "p2-card": !versus && !squad, "team-lives-card": squad,
+    "amber-base-card": versus, "cyan-base-card": versus, "tank-card": versus,
+  };
+  for (const [id, shown] of Object.entries(visibility)) element(id).hidden = !shown;
+  setText("field-name", versus ? "Base battle" : "Ironwood Depot");
+  element("base-status").hidden = versus;
+  if (!versus) {
+    renderCoopHud(state, mode);
+    return;
+  }
+  const ownTeam = seat ? teamFor(mode, seat) : null;
+  const currentMode = mode === state.mode;
+  setBase("amber", currentMode ? state.baseAlive : undefined, ownTeam);
+  setBase("cyan", currentMode ? state.enemyBaseAlive : undefined, ownTeam);
+  setText("tank-status", currentMode ? tankStatus(state, seat) : "—");
+}

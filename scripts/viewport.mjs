@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
-import { preview } from "vite";
-
+import { createServer, preview } from "vite";
 const AMBER = [249, 216, 119];
 const CYAN = [162, 228, 222];
 const desktop = { width: 1366, height: 768 };
@@ -54,6 +53,7 @@ async function moveUp(page, key, color) {
 
 async function checkDesktop(page) {
   await checkLayout(page, desktop);
+  for (const id of ["coop4", "duel", "teams"]) await expect(page.locator("#" + id)).toBeHidden();
   await page.screenshot({ path: ".local/ironwood-desktop.png" });
   await page.keyboard.press("Tab");
   await expect(page.locator("#solo")).toBeFocused();
@@ -125,21 +125,96 @@ async function checkPage(browser, origin, viewport, hasTouch, verify) {
   }
 }
 
-await mkdir(".local", { recursive: true });
-const server = await preview({ configFile: false, preview: { host: "127.0.0.1", port: 0 } });
-try {
-  const address = server.httpServer.address();
-  assert.ok(address && typeof address === "object");
-  const origin = "http://127.0.0.1:" + address.port;
-  const browser = await chromium.launch();
+function joinFixture(onState, onStatus, mode) {
+  const pvp = mode === "duel" || mode === "teams";
+  const seat = mode === "duel" ? "p2" : "p4";
+  const row = ".".repeat(13);
+  const tiles = Array(13).fill(row);
+  tiles[0] = pvp ? "......C......" : row;
+  tiles[12] = "......B......";
+  const players = ["p1", "p2", "p3", "p4"].slice(0, mode === "duel" ? 2 : 4)
+    .map((id, index) => ({
+      id, x: 48 + index * 48, y: index % 2 && pvp ? 48 : 368, dir: "up",
+      lives: pvp ? 1 : 3, lastSeq: 0, lastFireSeq: 0,
+    }));
+  const state = {
+    mode, tick: 0, phase: "playing", tiles, players, enemies: [], bullets: [], effects: [],
+    baseAlive: true, enemyBaseAlive: pvp, score: 0, remaining: pvp ? 0 : 18,
+  };
+  window.publishTestRoom = (patch = {}, down = false) => {
+    const roster = down ? players.map(tank =>
+      tank.id === seat ? { ...tank, lives: 0, respawnTicks: 20 } : tank) : players;
+    onState({ ...state, players: roster, ...patch }, seat);
+  };
+  window.connectTestRoom = () => { window.publishTestRoom(); onStatus("connected"); };
+  onStatus("matching");
+  return { send() {}, close() {} };
+}
+async function checkRoomMenu(page) {
+  await checkLayout(page, mobile);
+  await page.getByRole("button", { name: "4-player co-op" }).tap();
+  await expect(page.getByRole("status")).toHaveText("Waiting for 4 players…");
+  await page.evaluate(() => window.connectTestRoom());
+  await expect(page.locator("main")).toHaveAttribute("data-seat", "p4");
+  await expect(page.getByRole("status")).toHaveText("Room connected. You are Violet.");
+  await expect(page.locator("#team-lives")).toHaveText("12");
+  await expect(page.locator("#enemies")).toHaveText("18");
+  await page.locator("#menu").tap();
+  await page.getByRole("button", { name: "1v1" }).tap();
+  await expect(page.getByRole("status")).toHaveText("Waiting for an opponent…");
+  await page.locator("#menu").tap();
+  await page.getByRole("button", { name: "2v2" }).tap();
+  await expect(page.locator("main")).toHaveAttribute("data-room-mode", "teams");
+  await page.evaluate(() => window.connectTestRoom());
+  await expect(page.getByRole("status")).toContainText("Cyan 2");
+  await expect(page.locator("#cyan-base-label")).toHaveText("Your base · Cyan");
+  await checkLayout(page, mobile);
+  await page.evaluate(() => window.publishTestRoom({}, true));
+  await expect(page.getByRole("button", { name: "Fire" })).toBeDisabled();
+  await expect(page.locator("#tank-status")).toHaveText("Respawn 1.0s");
+  for (const [patch, title] of [
+    [{ phase: "won", winner: "cyan", baseAlive: false }, "Victory"],
+    [{ phase: "won", winner: "amber", enemyBaseAlive: false }, "Defeat"],
+    [{ phase: "draw", winner: null, baseAlive: false, enemyBaseAlive: false }, "Draw"],
+  ]) {
+    await page.evaluate(value => { window.publishTestRoom(); window.publishTestRoom(value); }, patch);
+    await expect(page.locator("#mission-title")).toHaveText(title);
+    await expect(page.locator("#mission-title")).toBeInViewport();
+  }
+}
+async function roomPreview(browser) {
+  const server = await createServer({
+    cacheDir: ".local/vite-viewport",
+    plugins: [{
+      name: "test-room-presentation",
+      transform: (_, id) => id.endsWith("/src/room.ts")
+        ? "export " + joinFixture.toString().replace("joinFixture", "joinRoom") : undefined,
+      transformIndexHtml: html => html.replace("<head>", '<head><meta name="ironwood-local-room" content="enabled">'),
+    }],
+    server: { host: "127.0.0.1", port: 0 },
+  });
+  await server.listen();
   try {
+    const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+    await checkPage(browser, origin, mobile, true, checkRoomMenu);
+  } finally {
+    await server.close();
+  }
+}
+await mkdir(".local", { recursive: true });
+const browser = await chromium.launch();
+try {
+  await roomPreview(browser);
+  const server = await preview({ configFile: false, preview: { host: "127.0.0.1", port: 0 } });
+  try {
+    const origin = "http://127.0.0.1:" + server.httpServer.address().port;
     await checkPage(browser, origin, desktop, false, checkDesktop);
     await checkPage(browser, origin, laptop, false, page => checkLayout(page, laptop));
     await checkPage(browser, origin, mobile, true, checkMobile);
-    console.log("Desktop keyboard and mobile touch scenarios passed.");
+    console.log("Desktop keyboard, mobile touch and room presentation scenarios passed.");
   } finally {
-    await browser.close();
+    await server.close();
   }
 } finally {
-  await server.close();
+  await browser.close();
 }

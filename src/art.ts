@@ -8,6 +8,8 @@ type Color = readonly [shadow: number, hull: number, trim: number, light: number
 const ARMOR = {
   p1: [0x7c5321, 0xc98e3c, 0xeab953, 0xf9d877],
   p2: [0x205a63, 0x459b9f, 0x76c3bd, 0xa2e4de],
+  p3: [0x3b602e, 0x7d9f49, 0xa6c46a, 0xc6e389],
+  p4: [0x554268, 0x816ca6, 0xac93d0, 0xd8b7f0],
   enemy: [0x73322b, 0xac4e3c, 0xd56c52, 0xf29b77],
 } satisfies Record<string, Color>;
 
@@ -127,7 +129,8 @@ function crown(ink: Ink, x: number, y: number, tone: number): void {
   box(ink, 0x4b7946, x - 4, y + 1, 3, 2);
 }
 
-function depot(ink: Ink, destroyed: number): void {
+function depot(ink: Ink, destroyed: number, cyan = false): void {
+  const accent = cyan ? [0x76c3bd, 0x8ecec7, 0x80d5d6] : [0xd9ac58, 0xf2d287, 0xf1cd7d];
   box(ink, 0x202521, 1, 3, 31, 29);
   box(ink, 0x8c8870, 1, 2, 29, 27);
   box(ink, 0x50574a, 3, 4, 25, 23);
@@ -136,13 +139,13 @@ function depot(ink: Ink, destroyed: number): void {
     return;
   }
   box(ink, 0x222a23, 6, 7, 19, 17);
-  box(ink, 0xd9ac58, 7, 8, 17, 14);
-  box(ink, 0xf2d287, 8, 8, 15, 2);
+  box(ink, accent[0], 7, 8, 17, 14);
+  box(ink, accent[1], 8, 8, 15, 2);
   box(ink, 0x49503b, 9, 11, 13, 9);
   box(ink, 0xa5c293, 11, 14, 9, 3);
   box(ink, 0xa5c293, 14, 11, 3, 9);
   box(ink, 0xe5e6b7, 14, 13, 3, 4);
-  box(ink, 0xf1cd7d, 12, 24, 7, 2);
+  box(ink, accent[2], 12, 24, 7, 2);
 }
 
 function rubble(ink: Ink): void {
@@ -201,6 +204,7 @@ export function makeTextures(scene: Phaser.Scene): void {
   textures(scene, "water", 4, water);
   textures(scene, "brush", 3, brush);
   textures(scene, "depot", 2, depot);
+  textures(scene, "cyan-depot", 2, (ink, frame) => depot(ink, frame, true));
   Object.entries(ARMOR).forEach(([key, palette]) => textures(scene, key, 2, (ink, frame) => tank(ink, palette, frame)));
 }
 
@@ -208,7 +212,8 @@ export function groundKey(x: number, y: number): string {
   return "loam" + (x * 5 + y * 7 + x * y) % LOAM_VARIANTS;
 }
 
-export function surfaceKey(tile: string, variant: number, baseAlive: boolean, time: number): string | undefined {
+export function surfaceKey(tile: string, variant: number, baseAlive: boolean, time: number, cyanBaseAlive = true): string | undefined {
+  if (tile === "C") return "cyan-depot" + (cyanBaseAlive ? 0 : 1);
   if (tile === "B") return "depot" + (baseAlive ? 0 : 1);
   if (tile === "X") return "steel0";
   if (tile === "~") return "water" + (Math.floor(time / 165) + variant) % 4;

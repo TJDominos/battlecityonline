@@ -19,17 +19,21 @@
     <div class="station">
       <section class="field" aria-label="Battlefield">
         <div class="field-top">
-          <span><i class="signal" aria-hidden="true"></i> Ironwood Depot</span>
+          <span><i class="signal" aria-hidden="true"></i> <span id="field-name">Ironwood Depot</span></span>
           <span id="base-status">Base secure</span>
         </div>
         <div class="frame">
           <div id="arena" aria-label="Ironwood tank arena"></div>
         </div>
         <div class="hud" aria-label="Battle statistics">
-          <div><span>Score</span><strong id="score">0000</strong></div>
-          <div><span>Enemies</span><strong id="enemies">00</strong></div>
-          <div class="amber"><span>Amber</span><strong id="p1-lives">3</strong></div>
-          <div class="cyan"><span>Cyan</span><strong id="p2-lives">3</strong></div>
+          <div id="score-card"><span>Score</span><strong id="score">0000</strong></div>
+          <div id="enemies-card"><span>Enemies</span><strong id="enemies">00</strong></div>
+          <div id="p1-card" class="amber"><span>Amber</span><strong id="p1-lives">3</strong></div>
+          <div id="p2-card" class="cyan"><span>Cyan</span><strong id="p2-lives">3</strong></div>
+          <div id="team-lives-card" hidden><span>Team lives</span><strong id="team-lives">12</strong></div>
+          <div id="amber-base-card" class="amber" hidden><span id="amber-base-label">Amber base</span><strong id="amber-base">Secure</strong></div>
+          <div id="cyan-base-card" class="cyan" hidden><span id="cyan-base-label">Cyan base</span><strong id="cyan-base">Secure</strong></div>
+          <div id="tank-card" hidden><span>Your tank</span><strong id="tank-status">Ready</strong></div>
         </div>
       </section>
 
@@ -39,9 +43,16 @@
           <p id="mission-text">Keep your base intact and clear the enemy armor.</p>
         </div>
         <div id="mode-buttons">
-          <button id="solo" class="mode primary" type="button">Solo <span aria-hidden="true">›</span></button>
-          <button id="coop" class="mode" type="button">Local co-op <span aria-hidden="true">›</span></button>
-          <button id="room" class="mode" type="button">Room co-op <span aria-hidden="true">›</span></button>
+          <div class="mode-group" role="group" aria-label="Same-screen games">
+            <button id="solo" class="mode primary" type="button">Solo</button>
+            <button id="coop" class="mode" type="button">Local co-op</button>
+          </div>
+          <div class="mode-group room-modes" role="group" aria-label="Room games">
+            <button id="room" class="mode" type="button">Room co-op</button>
+            <button id="coop4" class="mode" type="button" hidden>4-player co-op</button>
+            <button id="duel" class="mode" type="button" hidden>1v1</button>
+            <button id="teams" class="mode" type="button" hidden>2v2</button>
+          </div>
         </div>
         <div id="match-buttons" hidden>
           <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>

@@ -1,96 +1,81 @@
 import { drawWordmark } from "./art.js";
 import { Controls } from "./controls.js";
-import type { Mode, Seat, State } from "./model.js";
+import { element, renderBriefing, renderHud, roomStatusText, seatName, text } from "./hud.js";
+import type { Mode, RoomMode, Seat, State } from "./model.js";
+import { isRoomMode, isVersus, ROOM_MODES } from "./modes.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
 import { createState, step } from "./simulation.js";
 import "./style.css";
 
-type RoomRun = { kind: "room"; status: string; seat?: Seat; link?: ReturnType<typeof joinRoom> };
+type RoomRun = { kind: "room"; mode: RoomMode; status: string; seat?: Seat; link?: ReturnType<typeof joinRoom> };
 type Run = { kind: "menu" } | { kind: "local"; mode: Extract<Mode, "solo" | "coop"> } | RoomRun;
 
-const ROOM_LABELS: Record<string, string> = {
-  connecting: "Connecting to the room…",
-  matching: "Waiting for a teammate…",
-  reconnecting: "Connection interrupted. Reconnecting…",
-  closed: "The room has closed.",
+const ROOM_BUTTONS: Record<RoomMode, string> = {
+  coop: "room",
+  coop4: "coop4",
+  duel: "duel",
+  teams: "teams",
 };
-
-function element<T extends HTMLElement = HTMLElement>(id: string): T {
-  const found = document.getElementById(id);
-  if (!found) throw new Error("Missing element " + id);
-  return found as T;
-}
-
-function text(target: HTMLElement, value: string): void {
-  if (target.textContent !== value) target.textContent = value;
-}
 
 const cabinet = document.querySelector<HTMLElement>("main")!;
 const arena = element("arena");
-const score = element("score");
-const enemies = element("enemies");
-const base = element("base-status");
-const amber = element("p1-lives");
-const cyan = element("p2-lives");
 const modeButtons = element("mode-buttons");
 const matchButtons = element("match-buttons");
 const menuButton = element<HTMLButtonElement>("menu");
 const restart = element<HTMLButtonElement>("restart");
-const title = element("mission-title");
-const mission = element("mission-text");
 const status = element("room-status");
 
 let state = createState("coop");
 let run: Run = { kind: "menu" };
 const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput());
 
+function roomModes(): readonly RoomMode[] {
+  if (import.meta.env.DEV && document.querySelector('meta[name="ironwood-local-room"]')) return ROOM_MODES;
+  const mode: unknown = import.meta.env.VITE_IRONWOOD_MODE;
+  return [isRoomMode(mode) ? mode : "coop"];
+}
+
 function activeRoom(value: Run): value is RoomRun & { seat: Seat } {
   return value.kind === "room" && value.status === "connected" && value.seat !== undefined;
 }
 
 function sendRoomInput(): void {
-  if (activeRoom(run) && state.phase === "playing") run.link?.send(controls.p1.sample());
+  if (!activeRoom(run) || state.phase !== "playing") return;
+  const seat = run.seat;
+  if (isVersus(run.mode) && state.players.find(player => player.id === seat)?.lives === 0) return;
+  run.link?.send(controls.p1.sample());
 }
 
 function renderStats(): void {
-  text(score, String(state.score).padStart(4, "0"));
-  text(enemies, String(state.enemies.length + state.remaining).padStart(2, "0"));
-  text(amber, String(state.players[0]?.lives ?? "—"));
-  text(cyan, String(state.players[1]?.lives ?? "—"));
-  text(base, state.baseAlive ? "Base secure" : "Base lost");
-  base.dataset.lost = String(!state.baseAlive);
+  const mode = run.kind === "menu" ? state.mode : run.mode;
+  renderHud(state, mode, run.kind === "room" ? run.seat : undefined);
   cabinet.dataset.phase = state.phase;
 }
 
 function reportRoom(value: RoomRun): void {
-  const seat = value.seat === "p2" ? "Cyan" : "Amber";
   const connected = activeRoom(value);
-  const label = ROOM_LABELS[value.status];
-  status.dataset.connection = connected ? "connected" : label ? value.status : "error";
+  const knownStatus = ["connecting", "matching", "reconnecting", "closed"].includes(value.status);
+  status.dataset.connection = connected ? "connected" : knownStatus ? value.status : "error";
   status.dataset.error = String(status.dataset.connection === "error");
-  text(status, connected ? "Room connected. You are " + seat + "." : label ?? value.status.replace(/^error: /, ""));
+  text(status, roomStatusText(value.mode, value.status, value.seat));
 }
 
 function renderMenu(): void {
   const stopped = state.phase !== "playing";
-  const waiting = run.kind === "room" && !activeRoom(run);
+  const room = run.kind === "room" ? run : undefined;
+  const waiting = room && !activeRoom(room);
   cabinet.dataset.mode = run.kind === "local" ? run.mode : run.kind;
-  cabinet.dataset.seat = run.kind === "room" ? run.seat ?? "" : "";
+  cabinet.dataset.roomMode = room?.mode ?? "";
+  cabinet.dataset.seat = room?.seat ?? "";
   modeButtons.hidden = run.kind !== "menu";
   matchButtons.hidden = run.kind === "menu";
   restart.hidden = !stopped || run.kind !== "local";
-  status.hidden = run.kind !== "room";
-  if (run.kind === "room") reportRoom(run);
-  controls.show(stopped || waiting || run.kind === "menu" ? "off" : run.kind === "local" ? run.mode : "solo",
-    run.kind === "room" ? run.seat : undefined);
-  if (stopped) {
-    text(title, state.phase === "won" ? "Depot defended" : "Mission lost");
-    text(mission, state.phase === "won" ? "Enemy armor cleared." : "Your defense line has fallen.");
-  } else {
-    text(title, run.kind === "room" ? "Room co-op" : "Defend the depot");
-    text(mission, "Keep your base intact and clear the enemy armor.");
-  }
+  status.hidden = !room;
+  if (room) reportRoom(room);
+  const label = room?.seat ? seatName(room.mode, room.seat) : undefined;
+  controls.show(stopped || waiting || run.kind === "menu" ? "off" : run.kind === "local" ? run.mode : "solo", label);
+  renderBriefing(state, room?.mode, room?.seat);
 }
 
 function showState(next: State): void {
@@ -105,26 +90,30 @@ function enter(next: Run): void {
   run = next;
   if (previous.kind === "room") previous.link?.close();
   controls.reset();
-  state = createState(next.kind === "local" ? next.mode : "coop");
+  state = createState(next.kind === "menu" ? "coop" : next.mode);
   renderStats();
   renderMenu();
   if (next.kind === "menu") element<HTMLButtonElement>("solo").focus({ preventScroll: true });
   else arena.focus({ preventScroll: true });
 }
 
-function join(): void {
-  const room: RoomRun = { kind: "room", status: "connecting" };
+function join(mode: RoomMode): void {
+  const room: RoomRun = { kind: "room", mode, status: "connecting" };
   enter(room);
   room.link = joinRoom((next, seat) => {
     if (run !== room) return;
+    const changedSeat = room.seat !== seat;
     room.seat = seat;
-    controls.p1.align(next.players.find(tank => tank.id === seat));
+    const ownTank = next.players.find(tank => tank.id === seat);
+    controls.p1.align(ownTank);
+    controls.suspend(isVersus(mode) && ownTank?.lives === 0, ownTank?.lastFireSeq);
     showState(next);
+    if (changedSeat) renderMenu();
   }, message => {
     if (run !== room || room.status === message) return;
     room.status = message;
     renderMenu();
-  });
+  }, mode);
 }
 
 function tick(): void {
@@ -137,14 +126,23 @@ function tick(): void {
   }
 }
 
+function setupRoomModes(): void {
+  const available = roomModes();
+  for (const mode of ROOM_MODES) {
+    const button = element<HTMLButtonElement>(ROOM_BUTTONS[mode]);
+    button.hidden = !available.includes(mode);
+    if (!button.hidden) button.addEventListener("click", () => join(mode));
+  }
+}
+
 arena.tabIndex = -1;
 element("solo").addEventListener("click", () => enter({ kind: "local", mode: "solo" }));
 element("coop").addEventListener("click", () => enter({ kind: "local", mode: "coop" }));
-element("room").addEventListener("click", join);
 restart.addEventListener("click", () => { if (run.kind === "local") enter(run); });
 menuButton.addEventListener("click", () => enter({ kind: "menu" }));
 window.addEventListener("pagehide", () => { if (run.kind === "room") enter({ kind: "menu" }); });
+setupRoomModes();
 drawWordmark(element("wordmark"));
 renderStats();
 renderMenu();
-startScene(() => state, tick);
+startScene(() => state, tick, () => run.kind === "room" ? run.seat : undefined);

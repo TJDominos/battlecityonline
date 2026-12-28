@@ -2,7 +2,9 @@ import Phaser from "phaser";
 import { DELTA as VECTORS } from "./arena.js";
 import { groundKey, makeTextures, surfaceKey } from "./art.js";
 import { COLS, HZ, ROWS, TILE } from "./model.js";
-import type { Bullet, Direction, Effect, State, Tank } from "./model.js";
+import type { Bullet, Direction, Effect, Mode, Seat, State, Tank } from "./model.js";
+
+import { isVersus, teamFor } from "./modes.js";
 
 const FRAME_MS = 1000 / HZ;
 const ROTATION: Record<Direction, number> = { up: 0, right: 90, down: 180, left: 270 };
@@ -39,7 +41,7 @@ interface Cell {
   variant: number;
 }
 
-export function startScene(read: () => State, step: () => void): Phaser.Game {
+export function startScene(read: () => State, step: () => void, seat: () => Seat | undefined): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.CANVAS,
     parent: "arena",
@@ -48,7 +50,7 @@ export function startScene(read: () => State, step: () => void): Phaser.Game {
     height: ROWS * TILE,
     pixelArt: true,
     roundPixels: true,
-    scene: new Arena(read, step),
+    scene: new Arena(read, step, seat),
   });
 }
 
@@ -57,8 +59,13 @@ class Arena extends Phaser.Scene {
   private tanks = new Map<string, Phaser.GameObjects.Image>();
   private ink!: Phaser.GameObjects.Graphics;
   private elapsed = 0;
+  private marks!: Phaser.GameObjects.Graphics;
 
-  constructor(private readonly read: () => State, private readonly tick: () => void) {
+  constructor(
+    private readonly read: () => State,
+    private readonly tick: () => void,
+    private readonly seat: () => Seat | undefined,
+  ) {
     super("ironwood-arena");
   }
 
@@ -66,6 +73,7 @@ class Arena extends Phaser.Scene {
     makeTextures(this);
     for (let row = 0; row < ROWS; row++) this.makeRow(row);
     this.ink = this.add.graphics().setDepth(4);
+    this.marks = this.add.graphics().setDepth(5);
     this.game.canvas.setAttribute("role", "img");
     this.game.canvas.setAttribute("aria-label", "Top-down tank battlefield");
   }
@@ -91,7 +99,8 @@ class Arena extends Phaser.Scene {
     }
     const state = this.read();
     this.paintTerrain(state, time);
-    this.paintArmor([...state.players, ...state.enemies], time);
+    this.paintArmor([...state.players, ...state.enemies], state.mode, time);
+    this.paintMarks(state);
     this.ink.clear();
     state.bullets.forEach(bullet => drawBullet(this.ink, bullet));
     state.effects.forEach(effect => drawBlast(this.ink, effect));
@@ -104,18 +113,18 @@ class Arena extends Phaser.Scene {
         cell.tile = tile;
         cell.image.setDepth(tile === "*" ? 3 : 1);
       }
-      const key = surfaceKey(tile, cell.variant, state.baseAlive, time);
+      const key = surfaceKey(tile, cell.variant, state.baseAlive, time, state.enemyBaseAlive);
       cell.image.setVisible(key !== undefined);
       if (key && key !== cell.image.texture.key) cell.image.setTexture(key);
     });
   }
 
-  private paintArmor(tanks: Tank[], time: number): void {
+  private paintArmor(tanks: Tank[], mode: Mode, time: number): void {
     const active = new Set<string>();
     tanks.forEach(tank => {
       if (tank.lives <= 0) return;
       active.add(tank.id);
-      this.paintTank(tank, time);
+      this.paintTank(tank, armorColor(mode, tank.id), time);
     });
     for (const [id, sprite] of this.tanks) {
       if (active.has(id)) continue;
@@ -124,11 +133,39 @@ class Arena extends Phaser.Scene {
     }
   }
 
-  private paintTank(tank: Tank, time: number): void {
-    const color = tank.id === "p1" || tank.id === "p2" ? tank.id : "enemy";
+  private paintMarks(state: State): void {
+    this.marks.clear();
+    const ownSeat = this.seat();
+    if (!ownSeat) return;
+    for (const tank of state.players) {
+      const sprite = this.tanks.get(tank.id);
+      if (!sprite) continue;
+      const x = Math.round(sprite.x);
+      const y = Math.round(sprite.y);
+      if (tank.id === ownSeat) this.drawOwnMark(x, y);
+      else if (teammate(state.mode, tank.id, ownSeat)) this.drawAllyMark(x, y);
+      if (tank.shieldTicks) this.marks.lineStyle(1, 0xd3ebe1, .72).strokeRect(x - 13, y - 13, 26, 26);
+    }
+  }
+
+  private drawOwnMark(x: number, y: number): void {
+    const top = Math.max(1, y - 17);
+    this.marks.fillStyle(0x151d1a).fillRect(x - 5, top, 10, 5);
+    this.marks.fillStyle(0xf4f2dc).fillRect(x - 4, top, 8, 2);
+    this.marks.fillRect(x - 1, top + 2, 2, 2);
+  }
+
+  private drawAllyMark(x: number, y: number): void {
+    const bottom = Math.min(ROWS * TILE - 4, y + 13);
+    this.marks.fillStyle(0x15211a).fillRect(x - 5, bottom, 10, 3);
+    this.marks.fillStyle(0x9cbb9d).fillRect(x - 3, bottom, 6, 2);
+  }
+
+  private paintTank(tank: Tank, color: string, time: number): void {
     const sprite = this.tanks.get(tank.id);
     if (!sprite) {
-      this.tanks.set(tank.id, this.add.image(tank.x, tank.y, color + "0").setDepth(2));
+      const next = this.add.image(tank.x, tank.y, color + "0").setDepth(2).setAngle(ROTATION[tank.dir]);
+      this.tanks.set(tank.id, next);
       return;
     }
     const distance = Phaser.Math.Distance.Between(sprite.x, sprite.y, tank.x, tank.y);
@@ -139,4 +176,14 @@ class Arena extends Phaser.Scene {
     sprite.setPosition(x, y).setAngle(ROTATION[tank.dir]);
     if (sprite.texture.key !== texture) sprite.setTexture(texture);
   }
+}
+
+function armorColor(mode: Mode, id: string): string {
+  const team = teamFor(mode, id);
+  if (team) return team === "amber" ? "p1" : "p2";
+  return id === "p1" || id === "p2" || id === "p3" || id === "p4" ? id : "enemy";
+}
+
+function teammate(mode: Mode, id: string, ownSeat: Seat): boolean {
+  return !isVersus(mode) || teamFor(mode, id) === teamFor(mode, ownSeat);
 }

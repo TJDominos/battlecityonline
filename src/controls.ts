@@ -1,4 +1,4 @@
-import type { Direction, Input, Seat, Tank } from "./model.js";
+import type { Direction, Input, Tank } from "./model.js";
 
 type Action = Direction | "fire";
 type Layout = "solo" | "coop" | "off";
@@ -28,6 +28,11 @@ class Pad {
     this.fireSeq = Math.max(this.fireSeq, tank?.lastFireSeq ?? -1);
   }
 
+  discardPendingFire(lastFireSeq: number): void {
+    this.clear();
+    this.fireSeq = lastFireSeq;
+  }
+
   reset(): void {
     this.clear();
     this.seq = -1;
@@ -49,6 +54,7 @@ export class Controls {
   readonly p2 = new Pad();
   private readonly devices: HTMLElement[];
   private layout: Layout = "off";
+  private suspended = false;
 
   constructor(private readonly region: HTMLElement, template: HTMLTemplateElement, onBlur: () => void) {
     this.devices = [this.buildDevice(template, this.p1), this.buildDevice(template, this.p2)];
@@ -62,13 +68,23 @@ export class Controls {
     this.show("off");
   }
 
-  show(layout: Layout, seat: Seat = "p1"): void {
+  show(layout: Layout, name = "Amber"): void {
     if (layout === "off") this.clear();
     this.layout = layout;
     this.region.hidden = layout === "off";
     this.devices[1].hidden = layout !== "coop";
-    this.label(this.devices[0], seat);
-    this.label(this.devices[1], "p2");
+    this.label(this.devices[0], name);
+    this.label(this.devices[1], "Cyan");
+  }
+
+  suspend(suspended: boolean, lastFireSeq = 0): void {
+    if (this.suspended === suspended) return;
+    this.suspended = suspended;
+    if (suspended) {
+      this.clear();
+      this.p1.discardPendingFire(lastFireSeq);
+    }
+    this.region.querySelectorAll("button").forEach(button => { button.disabled = suspended; });
   }
 
   clear(): void {
@@ -81,11 +97,12 @@ export class Controls {
     this.clear();
     this.p1.reset();
     this.p2.reset();
+    this.suspend(false);
   }
 
-  private label(device: HTMLElement, seat: Seat): void {
-    device.classList.toggle("cyan", seat === "p2");
-    device.setAttribute("aria-label", seat === "p2" ? "Cyan tank" : "Amber tank");
+  private label(device: HTMLElement, name: string): void {
+    device.dataset.color = name.split(" ")[0].toLowerCase();
+    device.setAttribute("aria-label", name + " tank");
   }
 
   private buildDevice(template: HTMLTemplateElement, pad: Pad): HTMLElement {
@@ -98,7 +115,7 @@ export class Controls {
   private bindButton(button: HTMLButtonElement, pad: Pad): void {
     const action = button.dataset.action as Action;
     button.addEventListener("pointerdown", event => {
-      if (this.layout === "off" || event.button !== 0) return;
+      if (this.layout === "off" || this.suspended || event.button !== 0) return;
       event.preventDefault();
       pad.press("touch-" + event.pointerId, action);
       button.dataset.held = "true";
@@ -114,7 +131,7 @@ export class Controls {
   }
 
   private onKeyDown(event: KeyboardEvent): void {
-    if (this.layout === "off" || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.layout === "off" || this.suspended || event.ctrlKey || event.metaKey || event.altKey) return;
     const action = WASD[event.code] ?? ARROWS[event.code];
     if (!action) return;
     if (action === "fire" && event.target instanceof HTMLButtonElement) return;
