@@ -24,7 +24,7 @@ npm run room
 ```
 
 Open [localhost:4179](http://localhost:4179). The home lobby includes local
-and online play, a campaign map preview, **Rules**, and **Settings**.
+and online play, a campaign map preview, **Records**, **Rules**, and **Settings**.
 Use the arrows beside the preview or **Browse maps** to choose a stage.
 Choose **Solo** or **Local co-op** to start there. **Continue solo**
 resumes your checkpoint at its saved stage and pack.
@@ -57,8 +57,11 @@ objectives, and defense and competitive pickups.
 ## Defense campaign
 
 Solo, local co-op, and two-player online co-op have 20 enemy tanks per
-stage. Four-player online co-op has 24. Each player starts the campaign
-with three lives, including the current tank. Clear the stage with the
+stage. Four-player online co-op rises from 40 enemies on Stage 1 to 120 on
+Stage 35, with 5 to 8 enemies on the field and reinforcement attempts
+every 2 to 1 seconds. The Open Room server runs at 20 simulation ticks
+per second. Each player starts the campaign with three lives, including
+the current tank. Clear the stage with the
 depot intact to start the next one after a three-second break. Score,
 remaining lives, and tank levels carry forward. Clearing Stage 35 wins
 the run. A later starting stage counts the stages you actually clear.
@@ -69,6 +72,10 @@ Same-screen co-op shows both players' lives. Online co-op shows your lives
 and the team's remaining total. The campaign ends if enemy fire destroys
 the depot or all players run out of lives. The result names the cause and
 keeps the final score, enemy count, and base status visible.
+
+The co-op team earns 100 points per enemy destroyed. A shell credits
+its shooter and a Grenade credits the pilot who collected it. Unassigned
+points still count toward the team total. Co-op scores are match statistics.
 
 ### Competitive matches
 
@@ -81,9 +88,12 @@ ends when it fires.
 
 ## Upgrades and saves
 
-In new defense games, the 4th, 11th, and 18th deployed enemy tanks are
-flashing carriers. Destroy a carrier to reveal a pickup on reachable
-ground for up to 10 seconds. **Rules** shows all six defense pickups.
+In new Solo, local co-op, and 2P co-op games, the 4th, 11th, and 18th
+deployed enemy tanks are flashing carriers. In online 4P co-op, the
+4th and every fifth enemy after it carry pickups. Up to three pickups
+can appear at once, each with a separate 10-second timer. Extra drops
+wait for space and the queue resets between stages. **Rules** shows all
+six defense pickups.
 
 | Pickup | Defense effect |
 | --- | --- |
@@ -91,7 +101,7 @@ ground for up to 10 seconds. **Rules** shows all six defense pickups.
 | Helmet | Makes the collecting tank temporarily invincible, including while firing. |
 | Clock | Temporarily pauses enemy movement, fire, and reinforcements. |
 | Shovel | Temporarily reinforces the depot walls with steel. |
-| Grenade | Destroys active enemies. The remaining reserves still deploy. |
+| Grenade | Destroys active enemies without triggering more carrier drops. The remaining reserves still deploy. |
 | Extra life | Gives the collecting player one more life. |
 
 Shells already in flight keep moving during Clock and after a Grenade.
@@ -153,6 +163,13 @@ RandSeed full-stack release and Player Shell. Starting a local game leaves
 the Open Room, and returning to the lobby leaves you disconnected until
 you opt in again.
 
+## Records and replays
+
+Open **Records** from the home lobby of the local Open Room harness to
+watch normally completed 1v1, 2v2, 2P co-op, and 4P co-op matches. You can
+watch without joining the room. See [Records and replays](docs/replays.md)
+for playback controls, public data, archive storage, and capacity examples.
+
 ## Hosted control metadata
 
 Open **Game Overview → Game Controls → Edit Controls** in the Creator
@@ -181,6 +198,10 @@ node scripts/openDomain.mjs
 node scripts/openStage.mjs
 node scripts/openHost.mjs
 node scripts/openPlay.mjs
+node scripts/replayCodec.mjs
+node scripts/replayStore.mjs
+node scripts/replayView.mjs
+node scripts/replayBrowser.mjs
 node scripts/viewport.mjs
 node scripts/room.mjs
 node scripts/allocation.mjs
@@ -202,5 +223,7 @@ The campaign replay verifies all 35 stages from a single new Solo run
 with ordinary inputs. Open Room tests cover the domain, the local SDK host,
 and five independent Chromium profiles. Their screenshots are in
 `.local/campaign/`.
+The live replay check runs four matches in a disposable Open Room and
+writes screenshots and measured file sizes to `.local/replay-browser/`.
 
 See the [multiplayer roadmap](docs/roadmap.md) for project status.

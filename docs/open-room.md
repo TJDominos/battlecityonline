@@ -12,7 +12,7 @@ available, with an assigned **Pilot 01**-style alias as a fallback.
 | Mode | Seats | Goal |
 | --- | ---: | --- |
 | Create 2P co-op | 2 | Defend the depot through Stage 35 with 20 enemies per stage. |
-| Create 4P co-op | 4 | Defend the depot through Stage 35 with 24 enemies per stage. |
+| Create 4P co-op | 4 | Defend the depot through Stage 35, with enemy waves growing from 40 to 120 tanks. |
 | 1v1 | 2 | Destroy the other player's base. |
 | 2v2 | 4 | Destroy the opposing team's base with a teammate. |
 
@@ -37,6 +37,17 @@ including several of the same mode, can run concurrently in the Open Room.
 Each participant receives only their own match battlefield. The game
 tracks each match result separately and uses no online ranking.
 
+The server simulates matches at 20 ticks per second. In 4P co-op, the
+on-field enemy limit rises from five to eight, and reinforcement attempts
+go from once every two seconds to once per second. Enemies initially
+target pilots and begin attacking the depot in groups as the stage
+progresses. The 4th and every fifth deployed tank after it are carriers.
+Up to three pickups can be active with independent 10-second timers.
+Overflow drops wait for space and are cleared at the next stage.
+A Grenade destroys active enemies without triggering carrier drops.
+The shooter or Grenade collector receives 100 points per enemy, and
+any unassigned points count toward the team total.
+
 A dropped connection pauses the affected match for up to 15 seconds.
 Reconnecting during that time restores your seat. The lobby stays
 available to other pilots, and other matches continue. **Leave match**
@@ -58,6 +69,10 @@ Use separate browser profiles for separate players. Tabs sharing a
 profile share its local session and identity. The host uses loopback
 HTTP and WebSocket with the pinned Room SDK's local v1 transport. Browser
 storage holds solo saves and imported standalone campaigns.
+
+**Records** is available from the home lobby without connecting. It lists
+normally completed matches from the host's local archive. See
+[Records and replays](replays.md) for eligibility, playback, and storage.
 
 The harness accepts up to 16 assigned identities. A disconnected pilot
 keeps their assigned slot while the Room is in use. If the local host

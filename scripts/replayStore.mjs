@@ -159,7 +159,7 @@ async function playCoopRoom(room, mode, stage) {
   const [{ id: tableId }] = room.state.tables;
   await room.tick(...guests.map(guest => room.intent(guest, "join", { tableId })));
   const { remaining, enemies } = room.state.tables[0].round.battlefield;
-  assert.equal(remaining + enemies.length, defenseCount(mode));
+  assert.equal(remaining + enemies.length, defenseCount(mode, stage));
   for (let count = 0; count < 5 * 60 * HZ && room.state.tables[0].status === "playing"; count++) {
     const input = battleInput(count < 4 * HZ ? "up" : null, count);
     await room.tick(...actors.map(actor => room.intent(actor, "battle", { tableId, mode, input })));
