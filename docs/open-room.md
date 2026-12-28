@@ -1,27 +1,36 @@
 # Open Room play and hosting
 
-Choose **Online lobby** to connect. Solo and local co-op start on the
-device. The lobby lists the pilots currently online in your Open Room,
-their activity, and waiting matches. Your row is marked **You**. The
-game uses the display name supplied by the RandSeed SDK when available,
-with an assigned **Pilot 01**-style alias as a fallback.
+Choose **Browse Open Room** or select an online mode from the Tank Battle
+Online home lobby to connect. Before you connect, **Online players** shows
+a **Demo · Fictional roster**. After connecting, **Room players** shows
+actual players and activity in your current Open Room. Your row is marked
+**You**. The game uses the display name supplied by the RandSeed SDK when
+available, with an assigned **Pilot 01**-style alias as a fallback.
 
 ## Join a match
 
 | Mode | Seats | Goal |
 | --- | ---: | --- |
-| Room co-op | 2 | Defend the depot through 35 stages with 20 enemies per stage. |
-| 4-player co-op | 4 | Defend the depot through 35 stages with 24 enemies per stage. |
+| Create 2P co-op | 2 | Defend the depot through Stage 35 with 20 enemies per stage. |
+| Create 4P co-op | 4 | Defend the depot through Stage 35 with 24 enemies per stage. |
 | 1v1 | 2 | Destroy the other player's base. |
 | 2v2 | 4 | Destroy the opposing team's base with a teammate. |
 
-Choose a mode to fill the oldest available waiting room for that mode.
-The first pilot starts a waiting room and the server starts the match
-automatically when its seats fill. The game displays an identifier such
-as **Room 01**, the mode, occupancy and waiting pilot names. That
-identifier stays with the match through its result. **Cancel queue**
-releases your waiting seat. Each pilot's queue entry expires after 60
-seconds if the match has yet to start.
+Choose **Random map** or the selected built-in stage before creating a
+co-op room. **Random map** lets the server pick a built-in start from
+Stages 1–35 when the room is created. To choose a specific map, use
+**Browse maps** with the built-in pack selected, then select that stage
+under **Map for new co-op rooms**. Imported campaigns are for local play.
+
+Each co-op creation opens a new waiting room. Other players use **Join**
+on its row under **Waiting rooms**. The row shows the map preview, starting
+stage, occupancy, and pilot names. In **1v1** and **2v2**, choosing the mode
+fills its oldest waiting room with an open seat, or creates one if needed.
+The server starts a match automatically when its seats fill.
+
+A room identifier such as **Room 01** stays with the match through its
+result. **Cancel queue** releases your waiting seat. Each pilot's queue
+entry expires after 60 seconds if the match has yet to start.
 
 The match panel shows your seat and its pilot status. Separate matches,
 including several of the same mode, can run concurrently in the Open Room.
@@ -33,7 +42,14 @@ Reconnecting during that time restores your seat. The lobby stays
 available to other pilots, and other matches continue. **Leave match**
 ends the match and shows the result to all its participants. From a
 result, use **Back to lobby** to choose another mode or **Rematch**
-to queue the same mode again. Each player can act on their own result.
+to queue the same mode again. Co-op rematches retain the original starting
+stage. Each player can act on their own result.
+
+Use **Disconnect** in the lobby to end your Open Room session. Starting
+Solo, local co-op, or an editor test also disconnects it. While waiting for
+a match, cancel the queue before switching to local play. Returning from
+local play requires a new opt-in connection. A static preview has no Open
+Room host and keeps online actions disabled.
 
 ## Local harness
 

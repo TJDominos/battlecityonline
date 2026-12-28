@@ -73,7 +73,7 @@ export function startOpenRoom({ port = 0 } = {}) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const local = await startOpenRoom({ port: Number(process.env.IRONWOOD_ROOM_PORT ?? defaultPort) });
-  console.log(`Ironwood Open Room: ${local.origin}`);
+  console.log(`Tank Battle Online Open Room: ${local.origin}`);
   for (const signal of ["SIGINT", "SIGTERM"]) {
     process.once(signal, () => { void local.close(); });
   }

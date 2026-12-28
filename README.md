@@ -1,7 +1,8 @@
-# battlecityonline
+# Tank Battle Online
 
-Ironwood is a browser tank game with a 35-stage defense campaign,
-shared-keyboard co-op, and an online lobby backed by the RandSeed SDKs.
+Tank Battle Online is a browser tank game with a 35-stage defense campaign,
+shared-keyboard co-op, a local map editor, and Open Room multiplayer backed
+by the RandSeed SDKs.
 
 ## Run locally
 
@@ -22,20 +23,23 @@ export RANDSEED_SERVER_SDK_SOURCE=/path/to/RandseedSDK
 npm run room
 ```
 
-Open [localhost:4179](http://localhost:4179) and choose **Solo** or
-**Local co-op** to start immediately. Select **Online lobby** to join the
-shared Open Room. Use one browser profile per online player in the local
-harness. Tabs in the same profile share a seat. Choose the same mode in
-each profile and the match starts when its waiting room fills. Everyone
-can choose **Rematch** or **Back to lobby** from their result.
+Open [localhost:4179](http://localhost:4179). The home lobby includes local
+and online play, a campaign map preview, **Rules**, and **Settings**.
+Use the arrows beside the preview or **Browse maps** to choose a stage.
+Choose **Solo** or **Local co-op** to start there. **Continue solo**
+resumes your checkpoint at its saved stage and pack.
 
-See [Open Room play and hosting](docs/open-room.md) for waiting rooms,
-reconnection, local capacity, and the hosted setup.
+Choose **Browse Open Room** or an online mode to connect. Until you connect,
+the **Online players** panel shows a **Demo · Fictional roster**. Once
+connected, **Room players** shows actual players in the current Open Room.
+Use one browser profile per online player in the local harness. Tabs in the
+same profile share a seat. See [Open Room play and hosting](docs/open-room.md)
+for creating and joining co-op rooms, matchmaking, reconnecting, and hosting.
 
 | Room mode | Seats | Goal |
 | --- | ---: | --- |
-| Room co-op | 2 | Defend the depot and clear the enemy armor. |
-| 4-player co-op | 4 | Defend the depot as a team through all 35 stages. |
+| Create 2P co-op | 2 | Defend the depot and clear the enemy armor. |
+| Create 4P co-op | 4 | Defend the depot as a team through Stage 35. |
 | 1v1 | 2 | Destroy the other team's base. |
 | 2v2 | 4 | Destroy the other team's base with a teammate. |
 
@@ -47,8 +51,8 @@ reconnection, local capacity, and the hosted setup.
 
 Touchscreens support moving and firing together. In landscape, use the
 left thumb for directions and the right thumb for Fire. Same-screen
-co-op shows Amber above Cyan. Shots destroy brick, and water blocks tanks.
-In defense, a level-four shot can also break steel inside the arena.
+co-op shows Amber above Cyan. Open **Rules** for the terrain legend,
+objectives, and defense and competitive pickups.
 
 ## Defense campaign
 
@@ -56,8 +60,10 @@ Solo, local co-op, and two-player online co-op have 20 enemy tanks per
 stage. Four-player online co-op has 24. Each player starts the campaign
 with three lives, including the current tank. Clear the stage with the
 depot intact to start the next one after a three-second break. Score,
-remaining lives, and tank levels carry forward. Clearing stage 35 wins
-the campaign.
+remaining lives, and tank levels carry forward. Clearing Stage 35 wins
+the run. A later starting stage counts the stages you actually clear.
+A new Stage 1 run can earn a full campaign clear. Earlier single-stage
+saves retain their original finish condition.
 
 Same-screen co-op shows both players' lives. Online co-op shows your lives
 and the team's remaining total. The campaign ends if enemy fire destroys
@@ -77,7 +83,7 @@ ends when it fires.
 
 In new defense games, the 4th, 11th, and 18th deployed enemy tanks are
 flashing carriers. Destroy a carrier to reveal a pickup on reachable
-ground for up to 10 seconds. The **Defense power-ups** guide shows the six items.
+ground for up to 10 seconds. **Rules** shows all six defense pickups.
 
 | Pickup | Defense effect |
 | --- | --- |
@@ -95,11 +101,10 @@ describes the carriers and item effects. The current 10.6-second Helmet
 and Clock and 21.3-second Shovel durations are gameplay estimates based
 on [community guides](https://yesthisgame.com/blog/battle-city-power-ups/)
 and [the Virtual Console wiki](https://w.atwiki.jp/nintendo_vc/pages/210.html).
-The game uses its own arenas and artwork. See [local stage packs](docs/local-stages.md)
-for preparing a 35-stage pack from player-authored maps. Import the
-validated JSON in **Settings → Local campaign** on the standalone menu
-and select **Imported stages** before starting Solo or local co-op. Your
-browser stores the pack locally. Online co-op always uses built-in stages.
+The game uses its own arenas and artwork. New built-in runs use the enhanced
+campaign, which adds ice, directional half walls, and layered brick and
+steel to later stages. Checkpoints from the previous built-in pack still
+resume with that pack. Online co-op uses the current built-in stages.
 
 Competitive rooms start with one random center pickup and keep the next
 drops there. A star increases fire rate and gives a three-second shield
@@ -107,14 +112,13 @@ that stays active while firing. Another star refreshes it, and a star at
 maximum level gives temporary rapid fire. Armor absorbs one hit, and
 Rapid boosts firing speed temporarily. Existing solo saves with the
 earlier defense rules resume with those rules, including their star
-shield and other original pickup effects. Earlier single-stage saves
-finish on their saved stage.
+shield and other original pickup effects.
 
 In **Settings**, adjust sound effects or enter fullscreen in a supported
 standalone browser. In the Player Shell, its sound mute takes precedence
 over the game volume and its toolbar handles fullscreen.
 
-Solo saves periodically and when returning to the menu or leaving the
+Solo saves periodically and when returning to the lobby or leaving the
 page. Use **Settings → Save solo** to save on demand and **Continue solo**
 to resume. Starting another Solo run replaces the single slot on its next
 save. The standalone and local room harness use browser storage for solo
@@ -123,12 +127,31 @@ may stay pending while offline, and saving may be unavailable in Preview
 environments that omit storage. The game reports these states in Settings.
 Local co-op and room games do not use the solo slot.
 
+## Map editor and local campaigns
+
+Choose **Map editor** to paint a 13×13 draft based on the previewed stage.
+You can undo changes, reset to the template, save or load one draft on the
+device, delete the saved draft with confirmation, and import or export an
+authored `.txt` stage. **Test map** validates the stage and starts a fresh
+single-stage Solo test. **Stop test** returns to the draft. Editor tests
+leave the Solo checkpoint and campaign selection intact.
+
+To play a 35-stage authored pack, prepare a [local stage manifest](docs/local-stages.md).
+In standalone play, import its JSON in **Settings → Local campaign** and
+select **Imported stages** before starting Solo or local co-op. The browser
+stores the pack locally. The editor does not upload or share maps, and
+authored files do not define custom enemy sequences.
+
 ## Standalone and hosted play
 
 Build with `npm run build` and serve `dist/` over HTTP for a standalone
 preview. After the page loads, Solo, Continue solo, and shared-keyboard
-co-op work offline. Online play requires the local room server or a
-compatible RandSeed full-stack release and Player Shell.
+co-op work offline. The map browser, Rules, and editor are also available
+without an Open Room connection. Online buttons are disabled on a static
+preview. Online play requires the local room server or a compatible
+RandSeed full-stack release and Player Shell. Starting a local game leaves
+the Open Room, and returning to the lobby leaves you disconnected until
+you opt in again.
 
 ## Hosted control metadata
 
@@ -149,7 +172,13 @@ npx playwright install chromium
 python3 -B -m unittest discover -s tests -p '*_test.py'
 node scripts/campaignWin.mjs
 node scripts/campaignUi.mjs
+node scripts/home.mjs
+node scripts/construction.mjs
+node scripts/terrainProgress.mjs
+node scripts/terrainVisuals.mjs
+node scripts/roomChooser.mjs
 node scripts/openDomain.mjs
+node scripts/openStage.mjs
 node scripts/openHost.mjs
 node scripts/openPlay.mjs
 node scripts/viewport.mjs
