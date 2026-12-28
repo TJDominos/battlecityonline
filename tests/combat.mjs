@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { HZ, ROWS, COLS, TILE } from "../.local/tests/model.js";
+import { HZ, ROWS, COLS, STAR_SHIELD_TICKS, TILE } from "../.local/tests/model.js";
 import { playThrough } from "./playthrough.js";
 import { createState, step } from "../.local/tests/simulation.js";
+import { shotAt } from "./fixtures.js";
 
 const center = cell => cell * TILE + TILE / 2;
 const intent = (seq, dir = null, fire = false, fireSeq = 0) => ({ dir, fire, seq, fireSeq });
@@ -83,6 +84,21 @@ test("friendly shots pass through allies and a hit causes a clear respawn", () =
   assert.equal(hostile.players[1].lives, 2);
   assert.ok(Math.abs(hostile.players[1].x - target.x) >= TILE);
   assert.equal(hostile.effects.length, 1);
+});
+
+test("a star collected while firing absorbs every incoming shot on that tick", () => {
+  const state = clearedArena();
+  const [tank] = state.players;
+  state.pickups = [{ x: tank.x, y: tank.y, kind: "star", ttl: 200 }];
+  state.bullets = [shotAt(tank, "e1"), shotAt(tank, "e2")];
+  const initial = structuredClone(state);
+  const hit = step(state, { p1: intent(1, null, true) });
+  assert.deepEqual(hit.bullets.map(bullet => bullet.owner), ["p1"]);
+  assert.equal(hit.effects.length, 2);
+  assert.equal(hit.pickups.length, 0);
+  assert.equal(hit.players[0].lives, tank.lives);
+  assert.equal(hit.players[0].starShieldTicks, STAR_SHIELD_TICKS);
+  assert.deepEqual(state, initial);
 });
 
 function finalFight() {

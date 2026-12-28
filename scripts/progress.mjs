@@ -10,7 +10,11 @@ execFileSync(process.execPath, [
 
 const { createProgress } = await import("../.local/progress/src/progress.js");
 const { LOCAL_SLOT_KEY, captureCheckpoint } = await import("../.local/progress/src/saveState.js");
+const { STAR_SHIELD_TICKS } = await import("../.local/progress/src/model.js");
+const { ROOM_MODES } = await import("../.local/progress/src/modes.js");
+const { ownBattlefield } = await import("../.local/progress/src/roomSnapshot.js");
 const { createState, step } = await import("../.local/progress/src/simulation.js");
+const invalidShieldTicks = [-1, STAR_SHIELD_TICKS + 1, 1.5, "1", null];
 
 function localStore(initial = null) {
   let value = initial;
@@ -116,6 +120,7 @@ async function checkInvalidSaves() {
     data => { data.state.phase = "won"; },
     data => { data.state.players[0].level = 4; },
     data => { data.state.players[0].rapidTicks = 121; },
+    ...invalidShieldTicks.map(ticks => data => { data.state.players[0].starShieldTicks = ticks; }),
     data => { data.state.players[0].lastSeq = -2; },
     data => { data.state.players[0].x = Infinity; },
     data => { data.state.players[0].lives = 4; },
@@ -143,6 +148,41 @@ async function checkInvalidSaves() {
     assert.equal(local.raw(), invalid);
     assert.equal(progress.resume(), undefined);
     assert.equal(latest().canSave, false);
+  }
+}
+
+async function checkShieldSave() {
+  const initial = createState("solo", 951);
+  const legacy = captureCheckpoint(initial).input;
+  assert.equal(Object.hasOwn(legacy.data.state.players[0], "starShieldTicks"), false);
+  localStore(JSON.stringify(legacy));
+  const { progress } = fixture();
+  await settled();
+  assert.deepEqual(progress.resume(), initial);
+  const active = advance(progress.resume(), 17);
+  assert.equal(active.players[0].starShieldTicks, STAR_SHIELD_TICKS);
+  await progress.save(active);
+  const { progress: reopened } = fixture();
+  await settled();
+  assert.deepEqual(reopened.resume(), active);
+  const expiration = active.tick + STAR_SHIELD_TICKS;
+  assert.equal(advance(reopened.resume(), expiration - 1).players[0].starShieldTicks, 1);
+  assert.equal(advance(reopened.resume(), expiration).players[0].starShieldTicks, 0);
+  assert.deepEqual(advance(reopened.resume(), expiration + 1), advance(active, expiration + 1));
+}
+
+function checkRoomShieldSnapshots() {
+  for (const mode of ROOM_MODES) {
+    const battlefield = createState(mode);
+    const seats = Object.fromEntries(battlefield.players.map(({ id }) => [id, `player-${id}`]));
+    const frame = { tick: battlefield.tick, state: { battlefield, seats }, gameResult: { over: false } };
+    const read = () => ownBattlefield(JSON.parse(JSON.stringify(frame)), seats.p1, mode);
+    assert.deepEqual(read(), { state: battlefield, seat: "p1" });
+    for (const ticks of [0, STAR_SHIELD_TICKS, ...invalidShieldTicks]) {
+      battlefield.players[0].starShieldTicks = ticks;
+      const expected = invalidShieldTicks.includes(ticks) ? undefined : { state: battlefield, seat: "p1" };
+      assert.deepEqual(read(), expected);
+    }
   }
 }
 
@@ -251,7 +291,9 @@ async function checkLateWritesAndCompletion() {
 
 await checkLocalProgress();
 await checkInvalidSaves();
+await checkShieldSave();
+checkRoomShieldSnapshots();
 await checkCloudProgress();
 await checkProtection();
 await checkLateWritesAndCompletion();
-console.log("Solo checkpoints verified across local reloads, replay, hosted sync, protected slots and concurrent saves.");
+console.log("Solo checkpoints and star shield snapshots verified, including legacy saves, replay and hosted sync.");

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { center } from "../.local/tests/arena.js";
-import { HZ, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL } from "../.local/tests/model.js";
+import { HZ, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, STAR_SHIELD_TICKS } from "../.local/tests/model.js";
 import { ROOM_MODES } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
 import { intent, shotAt, wait } from "./fixtures.js";
@@ -16,11 +16,11 @@ test("each mode starts with an unsigned seed and default player progression", ()
     assert.equal(createState(mode, 0).seed, 0);
     assert.equal(createState(mode, 2 ** 32 + 7).seed, 7);
     assert.deepEqual(state.pickups, []);
-    for (const { level, armor, rapidTicks, pickupKind, pickupTicks } of state.players) {
-      assert.deepEqual([level, armor, rapidTicks, pickupKind, pickupTicks], [1, false, 0, undefined, 0]);
+    for (const { level, armor, rapidTicks, pickupKind, pickupTicks, starShieldTicks } of state.players) {
+      assert.deepEqual([level, armor, rapidTicks, pickupKind, pickupTicks, starShieldTicks], [1, false, 0, undefined, 0, undefined]);
     }
     for (const enemy of state.enemies) {
-      for (const field of ["level", "armor", "rapidTicks", "pickupKind", "pickupTicks"]) {
+      for (const field of ["level", "armor", "rapidTicks", "pickupKind", "pickupTicks", "starShieldTicks"]) {
         assert.equal(Object.hasOwn(enemy, field), false);
       }
     }
@@ -92,10 +92,23 @@ test("stars increase level and shorten firing cooldown, with rapid fire at the c
     assert.equal(state.pickups.length, 0);
     assert.equal(state.players[0].pickupKind, "star");
     assert.equal(state.players[0].pickupTicks, MAX_PICKUP_TICKS);
+    assert.equal(state.players[0].starShieldTicks, STAR_SHIELD_TICKS);
   }
   assert.equal(state.players[0].level, MAX_TANK_LEVEL);
   assert.equal(state.players[0].rapidTicks, MAX_RAPID_TICKS);
   assert.equal(fireOnce(state, 4).players[0].cooldown, 3);
+});
+
+test("a star refreshes protection at max level and can be collected with full boosts", () => {
+  const state = grant(grant(openDuel(), "star"), "star");
+  const elapsed = wait(state, 15);
+  assert.equal(elapsed.players[0].starShieldTicks, STAR_SHIELD_TICKS - 15);
+  const pickup = pickupFor(elapsed.players[0], "star");
+  const refreshed = step({ ...elapsed, pickups: [pickup, { ...pickup }] }, {});
+  assert.equal(refreshed.pickups.length, 0);
+  assert.equal(refreshed.players[0].level, MAX_TANK_LEVEL);
+  assert.equal(refreshed.players[0].rapidTicks, MAX_RAPID_TICKS);
+  assert.equal(refreshed.players[0].starShieldTicks, STAR_SHIELD_TICKS);
 });
 
 test("rapid fire and pickup feedback expire on their own tick boundaries", () => {
@@ -119,6 +132,26 @@ test("rapid fire and pickup feedback expire on their own tick boundaries", () =>
 function impact(state, owner, input = {}) {
   return step({ ...state, bullets: [shotAt(state.players[0], owner)] }, input);
 }
+
+test("the star lasts exactly 60 ticks and firing drops only PvP spawn protection", () => {
+  const state = grant(grant(openDuel(), "armor"), "star");
+  state.players[0].shieldTicks = HZ;
+  const fired = impact(state, "p2", { p1: intent(1, null, true) });
+  const { cooldown, shieldTicks, starShieldTicks, armor } = fired.players[0];
+  assert.ok(cooldown > 0);
+  assert.deepEqual([shieldTicks, starShieldTicks, armor], [0, STAR_SHIELD_TICKS - 1, true]);
+  const beforeEnd = wait(fired, STAR_SHIELD_TICKS - 3);
+  const last = impact(beforeEnd, "p2");
+  assert.equal(last.tick - state.tick, 59);
+  assert.deepEqual([last.players[0].starShieldTicks, last.players[0].lives, last.players[0].armor], [1, 1, true]);
+  const expired = impact(last, "p2");
+  assert.equal(expired.tick - state.tick, 60);
+  assert.deepEqual([expired.players[0].starShieldTicks, expired.players[0].lives, expired.players[0].armor], [0, 1, false]);
+  const down = impact(expired, "p2");
+  assert.deepEqual([down.players[0].starShieldTicks, down.players[0].lives], [0, 0]);
+  const respawned = wait(down, HZ * 2);
+  assert.deepEqual([respawned.players[0].starShieldTicks, respawned.players[0].shieldTicks], [0, HZ]);
+});
 
 test("co-op collects before combat, consumes armor once, penalties stop at level one", () => {
   const state = createState("coop");

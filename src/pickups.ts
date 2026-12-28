@@ -1,5 +1,5 @@
 import { DELTA, DIRECTIONS, PLAYER_COLUMNS, canSpawn, cellAt, center, makeTank, passable } from "./arena.js";
-import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, TILE } from "./model.js";
+import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
 import type { Pickup, PickupKind, State, Tank } from "./model.js";
 import { isVersus } from "./modes.js";
 
@@ -97,16 +97,19 @@ export function loseProgress(tank: Tank): void {
   tank.level = Math.max(1, (tank.level ?? 1) - 1);
   tank.armor = false;
   tank.rapidTicks = 0;
+  if (tank.starShieldTicks !== undefined) tank.starShieldTicks = 0;
   tank.pickupTicks = 0;
   delete tank.pickupKind;
 }
 
 function canBenefit(tank: Tank, kind: PickupKind): boolean {
+  if (kind === "star") return true;
   if (kind === "armor") return !tank.armor;
-  return (kind === "star" && (tank.level ?? 1) < MAX_TANK_LEVEL) || (tank.rapidTicks ?? 0) < MAX_RAPID_TICKS;
+  return (tank.rapidTicks ?? 0) < MAX_RAPID_TICKS;
 }
 
 function applyPickup(tank: Tank, kind: PickupKind): void {
+  if (kind === "star") tank.starShieldTicks = STAR_SHIELD_TICKS;
   if (kind === "armor") tank.armor = true;
   else if (kind === "star" && (tank.level ?? 1) < MAX_TANK_LEVEL) tank.level = (tank.level ?? 1) + 1;
   else tank.rapidTicks = MAX_RAPID_TICKS;

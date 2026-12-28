@@ -61,7 +61,8 @@ function hitBase(state: State, bullet: Bullet, tile: "B" | "C"): void {
 }
 
 function absorbPlayerHit(state: State, tank: Tank, bullet: Bullet): boolean {
-  if ((tank.shieldTicks ?? 0) === 0) {
+  const shielded = (tank.shieldTicks ?? 0) > 0 || (tank.starShieldTicks ?? 0) > 0;
+  if (!shielded) {
     if (!tank.armor) return false;
     tank.armor = false;
   }

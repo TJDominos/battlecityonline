@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { center } from "../.local/tests/arena.js";
-import { COLS, PICKUP_KINDS, ROWS } from "../.local/tests/model.js";
+import { COLS, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS } from "../.local/tests/model.js";
 import { teamFor } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
 import { intent, wait } from "./fixtures.js";
@@ -31,6 +31,7 @@ test("defenders can collect their opening stars with ordinary controls", () => {
     }
     assert.equal(state.pickups.length, 0);
     assert.ok(state.players.every(tank => tank.level === 2 && tank.pickupKind === "star"));
+    assert.ok(state.players.every(tank => tank.starShieldTicks === STAR_SHIELD_TICKS - 3));
   }
 });
 
@@ -147,6 +148,8 @@ function checkCenterApproach(mode, id) {
   const winner = state.players.find(player => player.id === id);
   assert.equal(state.pickups.length, 0);
   assert.equal(winner.pickupKind, initialDrop.kind);
+  assert.equal(initialDrop.kind, "star");
+  assert.equal(winner.starShieldTicks, STAR_SHIELD_TICKS - 3);
   assert.ok(state.players.filter(player => player.id !== id).every(player => player.pickupKind === undefined));
 }
 

@@ -1,6 +1,8 @@
 import type { State } from "./model.js";
 import { isVersus } from "./modes.js";
 
+export const STARTING_LIVES = 3;
+
 export function defenseLives(state: State): number {
   return state.players.reduce((total, player) => total + player.lives, 0);
 }

@@ -1,5 +1,5 @@
 import { DIRECTIONS } from "./arena.js";
-import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, TILE } from "./model.js";
+import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
 import type { Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
 
@@ -35,6 +35,7 @@ function tankProgression(value: Record<string, unknown>): boolean {
   return (value.level === undefined || isInteger(value.level, 1, MAX_TANK_LEVEL))
     && (value.armor === undefined || typeof value.armor === "boolean")
     && (value.rapidTicks === undefined || isInteger(value.rapidTicks, 0, MAX_RAPID_TICKS))
+    && (value.starShieldTicks === undefined || isInteger(value.starShieldTicks, 0, STAR_SHIELD_TICKS))
     && (value.pickupKind === undefined || pickupKind(value.pickupKind))
     && (value.pickupTicks === undefined || isInteger(value.pickupTicks, 0, MAX_PICKUP_TICKS));
 }

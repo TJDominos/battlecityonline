@@ -3,7 +3,7 @@ import type { Input, Mode, State, Tank } from "./model.js";
 import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
 import { advanceCombat, fire } from "./combat.js";
-import { defenseLoss } from "./defense.js";
+import { STARTING_LIVES, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { PICKUP_REACH, advancePickups, playerCooldown } from "./pickups.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
@@ -16,7 +16,7 @@ interface PlayerAction {
 }
 
 function newPlayer(id: string, column: number): Tank {
-  return makeTank(id, center(column), center(ROWS - 1), "up", 3);
+  return makeTank(id, center(column), center(ROWS - 1), "up", STARTING_LIVES);
 }
 
 export function createState(mode: Mode, seed = 1): State {
@@ -97,6 +97,7 @@ function nextTank(tank: Tank): Tank {
   const next = { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
   if (tank.respawnTicks !== undefined) next.respawnTicks = Math.max(0, tank.respawnTicks - 1);
   if (tank.shieldTicks !== undefined) next.shieldTicks = Math.max(0, tank.shieldTicks - 1);
+  if (tank.starShieldTicks !== undefined) next.starShieldTicks = Math.max(0, tank.starShieldTicks - 1);
   if (tank.rapidTicks !== undefined) next.rapidTicks = Math.max(0, tank.rapidTicks - 1);
   if (tank.pickupTicks !== undefined) {
     next.pickupTicks = Math.max(0, tank.pickupTicks - 1);

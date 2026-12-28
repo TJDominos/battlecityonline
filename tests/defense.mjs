@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { center } from "../.local/tests/arena.js";
-import { defenseLives, defenseLoss } from "../.local/tests/defense.js";
-import { HZ, ROWS, TILE } from "../.local/tests/model.js";
+import { STARTING_LIVES, defenseLives, defenseLoss } from "../.local/tests/defense.js";
+import { HZ, ROWS, STAR_SHIELD_TICKS, TILE } from "../.local/tests/model.js";
 import { createState, step } from "../.local/tests/simulation.js";
 import { intent, shotAt, wait } from "./fixtures.js";
 import { playThrough } from "./playthrough.js";
@@ -14,11 +14,13 @@ function depotShot(owner = "e1") {
 test("a destroyed depot ends each defense mode with lives still available", () => {
   for (const mode of ["solo", "coop", "coop4"]) {
     const state = createState(mode);
+    state.players[0].starShieldTicks = STAR_SHIELD_TICKS;
     assert.equal(defenseLoss(state), null, mode);
-    assert.equal(defenseLives(state), state.players.length * 3, mode);
+    assert.equal(defenseLives(state), state.players.length * STARTING_LIVES, mode);
     const loss = step({ ...state, bullets: [depotShot()] }, {});
     assert.deepEqual([loss.phase, loss.baseAlive, defenseLoss(loss)], ["lost", false, "base"], mode);
     assert.equal(defenseLives(loss), defenseLives(state), mode);
+    assert.equal(loss.players[0].starShieldTicks, STAR_SHIELD_TICKS - 1, mode);
   }
 });
 
@@ -68,9 +70,11 @@ test("losing the depot and the last life together takes precedence over the fina
 test("a destroyed versus base still yields a team victory", () => {
   for (const mode of ["duel", "teams"]) {
     const state = createState(mode);
+    state.players[0].starShieldTicks = STAR_SHIELD_TICKS;
     const result = step({ ...state, bullets: [depotShot("p2")] }, {});
     assert.deepEqual([result.phase, result.winner, result.baseAlive, defenseLoss(result)],
       ["won", "cyan", false, null], mode);
+    assert.equal(result.players[0].starShieldTicks, STAR_SHIELD_TICKS - 1, mode);
   }
 });
 

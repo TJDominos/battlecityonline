@@ -1,5 +1,6 @@
 import type { JsonValue, SaveProgressInput, SaveSummary } from "#browser-sdk";
 import { MAP, TANK_RADIUS, cellAt, passable } from "./arena.js";
+import { STARTING_LIVES, defenseLoss } from "./defense.js";
 import { COLS, HZ, ROWS, TILE } from "./model.js";
 import type { State, Tank } from "./model.js";
 import { isBattlefield, isInteger, isRecord } from "./stateValidation.js";
@@ -9,7 +10,6 @@ export const SCHEMA_VERSION = 1;
 export const LOCAL_SLOT_KEY = "ironwood.progress.auto";
 const SAVE_SIZE_LIMIT = 64 * 1024;
 const ENVELOPE_OVERHEAD = 1024;
-const MAX_PLAYER_LIVES = 3;
 const INITIAL_REMAINING = 9;
 const TOTAL_ENEMIES = INITIAL_REMAINING + 2;
 const POINTS_PER_ENEMY = 100;
@@ -25,7 +25,7 @@ const STATE_KEYS = [
   "bullets", "effects", "pickups", "baseAlive", "remaining",
 ];
 const TANK_KEYS = ["id", "x", "y", "dir", "lives", "cooldown", "lastSeq", "lastFireSeq"];
-const PLAYER_KEYS = [...TANK_KEYS, "level", "armor", "rapidTicks", "pickupKind", "pickupTicks"];
+const PLAYER_KEYS = [...TANK_KEYS, "level", "armor", "rapidTicks", "starShieldTicks", "pickupKind", "pickupTicks"];
 
 interface Position {
   x: number;
@@ -59,7 +59,7 @@ function roomForTank(tiles: readonly string[], tank: Tank): boolean {
 
 function soloPlayer(player: Tank, tiles: readonly string[]): boolean {
   return allowedKeys(player, PLAYER_KEYS) && roomForTank(tiles, player)
-    && player.lives <= MAX_PLAYER_LIVES && player.cooldown <= MAX_PLAYER_COOLDOWN
+    && player.lives <= STARTING_LIVES && player.cooldown <= MAX_PLAYER_COOLDOWN
     && player.lastFireSeq >= 0 && player.lastSeq < Number.MAX_SAFE_INTEGER
     && player.lastFireSeq < Number.MAX_SAFE_INTEGER && player.level !== undefined
     && player.armor !== undefined && player.rapidTicks !== undefined && player.pickupTicks !== undefined
@@ -79,7 +79,7 @@ function soloTerrain(tiles: readonly string[]): boolean {
 }
 
 function soloPhase(state: State): boolean {
-  if (!state.baseAlive || state.players[0].lives === 0) return state.phase === "lost";
+  if (defenseLoss(state)) return state.phase === "lost";
   if (state.enemies.length === 0 && state.remaining === 0) return state.phase === "won";
   return state.phase === "playing";
 }
