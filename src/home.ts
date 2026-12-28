@@ -1,27 +1,13 @@
-import { drawPickupLegend } from "./art.js";
 import { drawHomeWordmark, drawLobbyArt } from "./homeArt.js";
 import { element, text } from "./hud.js";
-import { CLASSIC_KINDS } from "./model.js";
 import { MapBrowser, STAGE_SELECT } from "./mapBrowser.js";
+import { setupRules } from "./rules.js";
 import { DEFAULT_PACK, stageName, STAGE_COUNT } from "./stages.js";
 
 export function lockLocalLaunch(blocked: boolean): void {
-  for (const id of ["solo", "coop", "continue-solo", "room", "coop4", "duel", "teams"]) {
+  for (const id of ["solo", "coop", "continue-solo", "room", "coop4", "duel", "teams", "editor-test"]) {
     element<HTMLButtonElement>(id).disabled = blocked;
   }
-}
-
-function setupRules(): void {
-  const dialog = element<HTMLDialogElement>("rules-dialog");
-  const toggle = element("show-rules");
-  const pickups = document.querySelectorAll("#classic-guide li");
-  const list = element("rules-pickups");
-  list.append(...Array.from(pickups, item => item.cloneNode(true)));
-  for (const kind of CLASSIC_KINDS) {
-    const canvas = list.querySelector<HTMLCanvasElement>(`canvas[data-pickup="${kind}"]`);
-    if (canvas) drawPickupLegend(canvas, kind);
-  }
-  toggle.addEventListener("click", () => dialog.showModal());
 }
 
 export class Home {

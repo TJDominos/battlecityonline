@@ -20,14 +20,6 @@ const ARMOR = {
   "carrier-lit": [0x9e212b, 0xef4543, 0xff8272, 0xffe6bb],
 } satisfies Record<string, Color>;
 
-const GLYPHS: Record<string, readonly number[]> = {
-  I: [31, 4, 4, 4, 4, 4, 31],
-  R: [30, 17, 17, 30, 20, 18, 17],
-  O: [14, 17, 17, 17, 17, 17, 14],
-  N: [17, 25, 25, 21, 19, 19, 17],
-  W: [17, 17, 17, 21, 21, 27, 17],
-  D: [30, 17, 17, 17, 17, 17, 30],
-};
 const PICKUP_ART: Record<PickupKind, { light: number; shade: number; rows: readonly number[] }> = {
   star: { light: 0xffe078, shade: 0xe4963e, rows: [16, 16, 56, 511, 254, 124, 124, 238, 198] },
   armor: { light: 0xbdeff5, shade: 0x5cb8cd, rows: [124, 254, 455, 471, 471, 455, 238, 124, 56] },
@@ -64,21 +56,6 @@ function paintPickupPixels(kind: PickupKind, paint: (color: number, column: numb
     const color = row < 4 ? light : shade;
     for (let column = 0; column < 9; column++) {
       if (mask & (256 >> column)) paint(color, column, row);
-    }
-  });
-}
-
-export function drawWordmark(canvas: HTMLCanvasElement): void {
-  const ink = canvas.getContext("2d");
-  if (!ink) return;
-  [..."IRONWOOD"].forEach((letter, charIndex) => drawGlyph(ink, GLYPHS[letter], charIndex * 6));
-}
-
-function drawGlyph(ink: CanvasRenderingContext2D, rows: readonly number[], x: number): void {
-  rows.forEach((mask, y) => {
-    ink.fillStyle = y < 4 ? "#f2ecdb" : "#c8cfb8";
-    for (let i = 0; i < 5; i++) {
-      if (mask & (16 >> i)) ink.fillRect(x + i, y, 1, 1);
     }
   });
 }

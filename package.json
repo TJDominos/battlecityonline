@@ -10,7 +10,7 @@
     "dev": "node scripts/prepare-sdk.mjs && vite",
     "lint": "node scripts/prepare-sdk.mjs && tsc --noEmit",
     "build": "node scripts/prepare-sdk.mjs && vite build",
-    "test": "tsc --module NodeNext --target ES2022 --strict --skipLibCheck --outDir .local/tests src/simulation.ts src/modes.ts src/stages.ts && node --test tests/*.mjs",
+    "test": "tsc --module NodeNext --target ES2022 --strict --skipLibCheck --outDir .local/tests src/simulation.ts src/modes.ts src/stages.ts src/editorData.ts && node --test tests/*.mjs",
     "sdk:prepare": "node scripts/prepare-sdk.mjs",
     "server:build": "node scripts/prepare-sdk.mjs && tsc --noEmit false --outDir .local/host",
     "server": "npm run server:build && node .local/host/server/entry.js",

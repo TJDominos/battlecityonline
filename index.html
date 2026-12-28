@@ -59,6 +59,7 @@
                 <b>Local co-op</b><span class="lobby-formation" aria-hidden="true"><i data-color="amber"></i><i data-color="cyan"></i></span>
               </button>
               <button id="continue-solo" class="mode" type="button" aria-label="Continue solo" aria-describedby="continue-stage" hidden>Continue solo <small id="continue-stage" hidden></small><span aria-hidden="true">›</span></button>
+              <button id="show-editor" class="mode" type="button" aria-haspopup="dialog">Map editor <span aria-hidden="true">›</span></button>
             </div>
             <p id="progress-status" role="status" hidden></p>
           </div>
@@ -135,13 +136,45 @@
         <form method="dialog"><button class="mode" type="submit">Close</button></form>
       </header>
       <div class="rules-body">
-        <section><h3>Defense</h3><p>Protect the depot and defeat every enemy to advance. You carry lives, score, and tank level to the next stage. You lose if the depot is destroyed or your team runs out of lives.</p></section>
-        <section><h3>1v1 and 2v2</h3><p>Destroy the opposing base to win. Your tank respawns near your base, and friendly fire is disabled.</p></section>
-        <section><h3>Controls</h3><p>Move with WASD or the arrow keys. Fire with Space or Enter. In local co-op, Amber uses WASD and Space, and Cyan uses the arrows and Enter. Touch controls appear on supported devices.</p></section>
-        <section><h3>Defense power-ups</h3><p>Destroy flashing enemy tanks for power-ups.</p><ul id="rules-pickups" class="rules-pickups"></ul></section>
+        <section><h3>Controls</h3><p>Move with WASD or the arrow keys. Fire with Space or Enter. In local co-op, Amber uses WASD and Space and Cyan uses the arrows and Enter. On touchscreens, use the directional pad and Fire together.</p></section>
+        <section><h3>Defense campaign and maps</h3><p>Start with three lives per tank. Defend the depot and destroy all 20 enemies, or 24 in four-player co-op, to clear the stage. You lose if the depot falls or your team runs out of lives. Carry your score, lives, and tank level forward to Stage 35.</p>
+          <p>Use Browse maps to choose where to start. Local play can also use a 35-stage pack imported in Settings. Online co-op uses built-in maps. The Map editor tests one stage at a time.</p><ul id="rules-terrain"></ul></section>
+        <section><h3>Defense power-ups</h3><p>Destroy flashing enemy tanks to reveal pickups. A lost tank returns at level 1 if it has lives left.</p><ul id="rules-pickups" class="rules-pickups"></ul></section>
+        <section><h3>1v1 and 2v2</h3><p>Destroy the opposing base to win. Both bases falling on the same tick is a draw. Friendly fire is disabled. Your tank can respawn without a life limit and briefly gains protection until it fires. Pickups appear at the center.</p><ul id="rules-versus-pickups" class="rules-pickups"></ul></section>
       </div>
     </dialog>
 
+    <dialog id="editor-dialog" class="home-dialog" aria-labelledby="editor-title">
+      <header class="home-dialog-header">
+        <div><h2 id="editor-title">Map editor</h2><p id="editor-name"></p></div>
+        <form method="dialog"><button class="mode" type="submit">Back to lobby</button></form>
+      </header>
+      <div class="editor-workspace">
+        <div class="editor-field">
+          <div class="editor-board">
+            <canvas id="editor-map" width="156" height="156" aria-hidden="true"></canvas>
+            <div id="editor-grid" role="grid" aria-label="Stage terrain" aria-describedby="editor-instructions"></div>
+          </div>
+          <p id="editor-instructions">Tap or drag to paint. With a keyboard, use the arrow keys and Space. The depot, its walls, and the spawn tiles are fixed.</p>
+        </div>
+        <div class="editor-tools">
+          <h3>Terrain brush</h3><div id="editor-palette"></div>
+          <p id="editor-brush-name" aria-live="polite"></p>
+          <div class="editor-actions">
+            <button id="editor-test" class="mode primary" type="button">Test map</button>
+            <button id="editor-undo" class="mode" type="button" disabled>Undo</button>
+            <button id="editor-reset" class="mode" type="button">Reset map</button>
+            <button id="editor-save" class="mode" type="button">Save draft</button>
+            <button id="editor-load" class="mode" type="button">Load draft</button>
+            <button id="editor-delete" class="mode" type="button">Delete saved draft</button>
+            <button id="editor-import" class="mode" type="button">Import .txt</button>
+            <button id="editor-export" class="mode" type="button">Export .txt</button>
+            <input id="editor-file" aria-label="Import stage text file" type="file" accept=".txt,text/plain" hidden />
+          </div>
+          <p id="editor-status" role="status"></p>
+        </div>
+      </div>
+    </dialog>
     <div id="game-station" class="station" hidden>
       <section class="field" aria-label="Battlefield">
         <div class="field-top">
@@ -206,7 +239,7 @@
         <button id="classic-guide-close" class="mode" type="button">Close guide</button>
       </header>
       <ul>
-        <li><canvas width="9" height="9" data-pickup="star" aria-hidden="true"></canvas><span><b>Star.</b> Lv 2 fires faster shells, Lv 3 adds a second shell in flight, and Lv 4 breaks steel.</span></li>
+        <li><canvas width="9" height="9" data-pickup="star" aria-hidden="true"></canvas><span><b>Star.</b> Upgrades your tank through level 4. Lv 2 fires faster shells, Lv 3 adds a second shell in flight, and Lv 4 breaks steel.</span></li>
         <li><canvas width="9" height="9" data-pickup="helmet" aria-hidden="true"></canvas><span><b>Helmet.</b> Temporarily blocks hits on your tank.</span></li>
         <li><canvas width="9" height="9" data-pickup="shovel" aria-hidden="true"></canvas><span><b>Shovel.</b> Temporarily reinforces the base walls with steel.</span></li>
         <li><canvas width="9" height="9" data-pickup="grenade" aria-hidden="true"></canvas><span><b>Grenade.</b> Clears the enemy tanks on the field.</span></li>

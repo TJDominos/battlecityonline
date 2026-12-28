@@ -13,7 +13,7 @@ export interface StagePack {
   readonly stages: readonly StageLayout[];
 }
 
-interface LocalStage extends StageLayout {
+export interface LocalStage extends StageLayout {
   readonly header: string;
 }
 
@@ -72,18 +72,22 @@ function validateDepot(tiles: readonly string[], id: string): void {
   }
 }
 
-function validateRoutes(tiles: readonly string[], id: string): void {
-  const routes = depotRoutes(tiles);
+function validateSpawns(tiles: readonly string[], id: string, routes?: ReadonlySet<number>): void {
   for (const { columns, row, side } of SPAWN_ZONES) {
     for (const column of columns) {
       if (!passable(tiles[row][column])) {
         throw new Error(`Stage ${id} has a blocked ${side} spawn in column ${column + 1}.`);
       }
-      if (!routes.has(cellKey(column, row))) {
+      if (routes && !routes.has(cellKey(column, row))) {
         throw new Error(`Stage ${id} needs a route from the ${side} spawn in column ${column + 1} to the depot.`);
       }
     }
   }
+}
+
+function validateRoutes(tiles: readonly string[], id: string): void {
+  const routes = depotRoutes(tiles);
+  validateSpawns(tiles, id, routes);
   const isolatedGround = tiles.some((line, row) => [...line].some((tile, column) =>
     passable(tile) && !routes.has(cellKey(column, row)),
   ));
@@ -102,7 +106,7 @@ function readTiles(value: unknown, id: string): string[] {
   });
 }
 
-function readStage(value: unknown, index: number): LocalStage {
+function readStageDocument(value: unknown, index: number): LocalStage {
   if (!isRecord(value) || typeof value.id !== "string" || !STAGE_ID.test(value.id)) {
     throw new Error(`Stage ${index + 1} needs a safe filename-based ID.`);
   }
@@ -110,8 +114,19 @@ function readStage(value: unknown, index: number): LocalStage {
   if (!printableHeader(header)) throw new Error(`Stage ${id} needs ${HEADER_LENGTH} printable header characters.`);
   const tiles = readTiles(value.tiles, id);
   validateDepot(tiles, id);
-  validateRoutes(tiles, id);
   return { id, header, tiles };
+}
+
+export function readDraft(value: unknown, index: number): LocalStage {
+  const stage = readStageDocument(value, index);
+  validateSpawns(stage.tiles, stage.id);
+  return stage;
+}
+
+export function readStage(value: unknown, index: number): LocalStage {
+  const stage = readStageDocument(value, index);
+  validateRoutes(stage.tiles, stage.id);
+  return stage;
 }
 
 function contentId(stages: readonly LocalStage[]): string {
