@@ -4,9 +4,11 @@ import {
   OPEN_CAPACITY, QUEUE_TIMEOUT_TICKS, RECONNECT_GRACE_TICKS,
 } from "./lobbyContract.js";
 import type { LobbyInput, LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRoom } from "./lobbyContract.js";
-import { isRoomMode, ROOM_MODES, seatsFor } from "./modes.js";
+import { isRoomMode, isVersus, ROOM_MODES, seatsFor } from "./modes.js";
+import type { RoomMode } from "./model.js";
 import { joinLocalSession } from "./room.js";
 import { isRoomBattlefield } from "./roomSnapshot.js";
+import { STAGE_COUNT } from "./stages.js";
 import { isInteger, isRecord } from "./stateValidation.js";
 
 export type OpenTarget = "local" | "hosted";
@@ -38,9 +40,13 @@ function member(value: unknown): value is LobbyMember {
       : (value.status === "idle" || value.status === "playing" || value.status === "result") && value.queuedMode === undefined);
 }
 
+function optionalStage(stage: unknown, mode?: RoomMode): boolean {
+  return stage === undefined || (!!mode && !isVersus(mode) && isInteger(stage, 1, STAGE_COUNT));
+}
+
 function waitingRoom(value: unknown): value is LobbyWaitingRoom {
   return isRecord(value) && tableId(value.id) && isRoomMode(value.mode)
-    && value.capacity === seatsFor(value.mode).length && Array.isArray(value.participants)
+    && optionalStage(value.stage, value.mode) && value.capacity === seatsFor(value.mode).length && Array.isArray(value.participants)
     && value.participants.length > 0 && value.participants.length < value.capacity && value.participants.every(participant);
 }
 
@@ -54,8 +60,9 @@ function resultMatches(value: unknown, phase: string, score: number, winner?: st
 
 function matchTable(value: unknown, self: LobbyMember): value is LobbyTableView {
   if (!isRecord(value) || !tableId(value.id) || !isRoomMode(value.mode)
-    || !isRoomBattlefield(value.battlefield, value.mode) || !Array.isArray(value.participants)) return false;
+    || !optionalStage(value.stage, value.mode) || !isRoomBattlefield(value.battlefield, value.mode) || !Array.isArray(value.participants)) return false;
   const { battlefield, participants, paused } = value;
+  if (value.stage !== undefined && value.stage !== (battlefield.campaign?.firstStage ?? 1)) return false;
   const seats = seatsFor(value.mode);
   const validSeats = participants.length === seats.length && participants.every((pilot: unknown, index) =>
     participant(pilot) && pilot.seat === seats[index]);
@@ -72,8 +79,11 @@ function matchTable(value: unknown, self: LobbyMember): value is LobbyTableView 
 function selfView(value: unknown, ownId: string | undefined): value is LobbyView["self"] {
   if (!ownId || !member(value) || !isRecord(value) || value.playerId !== ownId || !value.online
     || !isInteger(value.revision)) return false;
-  if (value.status === "queued") return tableId(value.waitingTableId) && isInteger(value.queueTicks, 0, QUEUE_TIMEOUT_TICKS);
-  return value.waitingTableId === undefined && value.queueTicks === undefined;
+  if (value.status === "queued") {
+    return optionalStage(value.queuedStage, value.queuedMode) && tableId(value.waitingTableId)
+      && isInteger(value.queueTicks, 0, QUEUE_TIMEOUT_TICKS);
+  }
+  return value.waitingTableId === undefined && value.queueTicks === undefined && value.queuedStage === undefined;
 }
 
 function privateView(view: unknown, ownId: string | undefined): LobbyView | undefined {

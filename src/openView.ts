@@ -14,9 +14,11 @@ const ACTIVITIES: Record<LobbyStatus, string> = {
 const CONNECTIONS: Record<string, string> = {
   connecting: "Connecting…",
   matching: "Joining the Open Room…",
-  connected: "Connected to the Open Room",
+  connected: "Connected",
   reconnecting: "Connection interrupted. Reconnecting…",
-  closed: "Connection closed.",
+  closed: "Connection closed",
+  offline: "Offline",
+  available: "Disconnected",
 };
 const MODE_COLOR: Record<RoomMode, string> = { coop: "amber", coop4: "jade", duel: "cyan", teams: "violet" };
 const LIST_CONTENT = new WeakMap<HTMLElement, string>();
@@ -71,13 +73,14 @@ export function setupModeTiles(queue: (mode: RoomMode) => void) {
     title.textContent = ROOM_TITLES[mode];
     const formation = document.createElement("span");
     formation.className = "lobby-formation";
+    formation.dataset.mode = mode;
     formation.setAttribute("aria-hidden", "true");
     formation.append(...seatsFor(mode).map(seat => {
       const mark = document.createElement("i");
       mark.dataset.color = seatName(mode, seat).split(" ")[0].toLowerCase();
       return mark;
     }));
-    button.append(title, info, formation);
+    button.append(formation, title, info);
     button.addEventListener("click", () => queue(mode));
     root.append(button);
     return { mode, button, info };
@@ -94,11 +97,15 @@ function roomName(id: string): string {
   return "Room " + id.slice("table-".length).padStart(2, "0");
 }
 
+function stageSuffix(stage?: number): string {
+  return stage === undefined ? "" : ` · Stage ${String(stage).padStart(2, "0")}`;
+}
+
 function seconds(ticks: number): string {
   return Math.ceil(ticks / HZ) + "s";
 }
 
-function renderListings(view: LobbyView | undefined, names: PilotNames): void {
+function renderListings(view: LobbyView | undefined, names: PilotNames, unavailable: string): void {
   text(element("lobby-online"), String(view?.onlineCount ?? "—"));
   list("lobby-roster", view?.roster.filter(pilot => pilot.online).map(pilot => ({
     label: names.get(pilot.playerId) ?? pilot.alias,
@@ -106,14 +113,15 @@ function renderListings(view: LobbyView | undefined, names: PilotNames): void {
     status: pilot.queuedMode ? "Waiting · " + ROOM_TITLES[pilot.queuedMode] : ACTIVITIES[pilot.status],
   })) ?? []);
   list("lobby-waiting", view?.waitingRooms.map(room => ({
-    label: ROOM_TITLES[room.mode] + " · " + roomName(room.id),
+    label: ROOM_TITLES[room.mode] + stageSuffix(room.stage) + " · " + roomName(room.id),
     table: room.id,
     status: `${room.participants.length}/${room.capacity} · Waiting`,
     color: MODE_COLOR[room.mode],
     detail: room.participants.map(pilot => aliasName(pilot.alias, view, names)
       + (pilot.alias === view.self.alias ? " (you)" : "")).join(", "),
   })) ?? []);
-  toggleText("lobby-empty-rooms", view ? (view.waitingRooms.length ? "" : "No rooms waiting.") : "Awaiting room connection.");
+  toggleText("lobby-empty-rooms", view ? (view.waitingRooms.length ? "" : "No rooms waiting.") : unavailable);
+  toggleText("lobby-empty-pilots", view?.onlineCount ? "" : view ? "No pilots online." : unavailable);
 }
 
 export function renderLobby(
@@ -126,25 +134,34 @@ export function renderLobby(
 ): void {
   const connection = element("lobby-connection");
   const failed = status.startsWith("error:");
+  const offline = status === "offline";
+  const available = status === "available";
   connection.dataset.connection = failed ? "error" : status;
-  text(connection, CONNECTIONS[status] ?? status.replace(/^error: /, ""));
-  toggleText("lobby-feedback", feedback || (pending ? "Sending request…" : ""));
+  text(connection, failed ? "Connection failed" : CONNECTIONS[status] ?? status);
+  const notice = offline ? "Connect through an Open Room host to play online." : status.replace(/^error: /, "");
+  toggleText("lobby-feedback", offline || failed ? notice : feedback || (pending ? "Sending request…" : ""));
   element("lobby-retry").hidden = !failed && status !== "closed";
   const queued = view?.self.status === "queued";
+  element("open-lobby").hidden = !available;
+  const disconnect = element<HTMLButtonElement>("lobby-back");
+  disconnect.hidden = available || offline;
+  disconnect.disabled = queued || pending;
+  element("online-stage-choice").hidden = !view || pending || queued;
   const cancel = element<HTMLButtonElement>("lobby-cancel");
   cancel.hidden = !queued;
   cancel.disabled = pending;
   toggleText("lobby-queue", view?.self.queuedMode && view.self.waitingTableId && view.self.queueTicks !== undefined
-    ? `${ROOM_TITLES[view.self.queuedMode]} · ${roomName(view.self.waitingTableId)} · ${seconds(view.self.queueTicks)} remaining`
+    ? `${ROOM_TITLES[view.self.queuedMode]}${stageSuffix(view.self.queuedStage)} · ${roomName(view.self.waitingTableId)} · ${seconds(view.self.queueTicks)} remaining`
     : "");
   for (const { mode, button, info } of tiles) {
     button.disabled = pending || view?.self.status !== "idle";
     button.dataset.queued = String(view?.self.queuedMode === mode);
     const seats = seatsFor(mode).length;
-    const waiting = view?.queueCounts[mode] ?? 0;
-    text(info, waiting ? `${waiting}/${seats} · ${button.disabled ? "Waiting" : "Join"}` : `${seats} seats`);
+    const versus = mode === "duel" || mode === "teams";
+    text(info, versus ? `${seats} pilots · PvP` : `${seats} pilots · Defense`);
   }
-  renderListings(view, names);
+  const unavailable = available || offline ? "Available when connected." : "Awaiting connection.";
+  renderListings(view, names, unavailable);
 }
 
 export function renderMatchRoom(view: LobbyView, table: LobbyTableView, names: PilotNames, connected: boolean): void {

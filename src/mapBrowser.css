@@ -1,0 +1,63 @@
+.home-dialog {
+  width: min(880px, calc(100% - 24px));
+  max-width: initial;
+  max-height: min(720px, 90dvh);
+  padding: 0;
+  border: 1px solid #75816a;
+  border-top: 2px solid var(--amber);
+  background: #202921;
+  color: #f0eddb;
+  box-shadow: 0 16px 80px #000a;
+}
+.home-dialog::backdrop { background: #0d110ecc; }
+.home-dialog-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+  background: #29352a;
+}
+
+.home-dialog-header h2 {
+  font: 800 clamp(1rem, 3vw, 1.4rem)/1.15 ui-monospace, monospace;
+  text-transform: uppercase;
+}
+.home-dialog-header p { margin-top: 4px; color: var(--dim); font-size: .77rem; }
+.maps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; padding: 14px; }
+
+.map-thumbnail {
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 5px;
+  border: 1px solid #49574a;
+  background: #29342a;
+  color: #eeece0;
+  text-align: left;
+  scroll-margin-top: 82px;
+}
+.map-thumbnail canvas { display: block; width: 100%; border: 1px solid #656b53; image-rendering: pixelated; }
+.map-thumbnail:hover { background: #354333; }
+.map-thumbnail[aria-current="true"] { border-color: var(--amber); }
+.map-thumbnail small { color: var(--amber); font: 700 .68rem ui-monospace, monospace; }
+.map-thumbnail b { overflow-wrap: anywhere; font-size: .79rem; line-height: 1.1; }
+
+.rules-dialog { width: min(610px, calc(100% - 24px)); }
+.rules-body { display: grid; gap: 12px; padding: 12px 16px 18px; font-size: .88rem; line-height: 1.42; }
+.rules-body h3 { margin: 0 0 3px; color: var(--amber); }
+.rules-body p { color: #cbcdbd; }
+.rules-pickups { display: grid; gap: 4px; padding: 0; margin: 7px 0 0; list-style: none; }
+.rules-pickups li { display: flex; align-items: flex-start; gap: 8px; }
+.rules-pickups canvas { flex: none; width: 18px; height: 18px; image-rendering: pixelated; }
+
+@media (max-width: 600px) {
+  .home-dialog-header { padding: 8px 11px; }
+  .maps-grid { grid-template-columns: repeat(auto-fill, minmax(91px, 1fr)); padding: 9px; gap: 6px; }
+}

@@ -61,6 +61,12 @@ function defenseLossMessage(state: State): string {
   return "Your defense line has fallen.";
 }
 
+function campaignVictory(firstStage = 1): string {
+  if (firstStage === 1) return `All ${STAGE_COUNT} stages cleared.`;
+  if (firstStage === STAGE_COUNT) return `Stage ${STAGE_COUNT} cleared.`;
+  return `Stages ${String(firstStage).padStart(2, "0")}–${STAGE_COUNT} cleared.`;
+}
+
 function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): readonly [string, string] {
   if (state.phase === "draw") return ["Draw", "Both bases were destroyed."];
   if (state.phase !== "playing") {
@@ -71,7 +77,7 @@ function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): r
         : ["Defeat", "The opposing team destroyed your base."];
     }
     if (state.phase === "won" && state.campaign?.stage === STAGE_COUNT) {
-      return ["Campaign won", "All " + STAGE_COUNT + " stages cleared."];
+      return ["Campaign won", campaignVictory(state.campaign.firstStage)];
     }
     return state.phase === "won"
       ? ["Depot defended", "Enemy armor cleared."]

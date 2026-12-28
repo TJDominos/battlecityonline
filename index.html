@@ -4,15 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#161b1a" />
-  <title>Ironwood</title>
+  <title>Tank Battle Online</title>
 </head>
 <body>
   <main class="cabinet" data-mode="menu" data-phase="playing">
     <header class="masthead">
       <div class="brand">
         <span class="emblem" aria-hidden="true"><i></i></span>
-        <h1 aria-label="Ironwood"><canvas id="wordmark" width="50" height="7" aria-hidden="true"></canvas></h1>
+        <h1 aria-label="Tank Battle Online"><canvas id="wordmark" width="100" height="7" aria-hidden="true"></canvas></h1>
       </div>
+      <div class="header-actions">
+      <button id="show-rules" class="mode" type="button">Rules</button>
       <details id="settings">
         <summary>Settings</summary>
         <div class="settings-content">
@@ -35,51 +37,118 @@
           </div>
         </div>
       </details>
+      </div>
     </header>
 
-    <section id="lobby" aria-labelledby="lobby-title" hidden>
-      <header class="lobby-header">
-        <div class="lobby-heading">
-          <span class="emblem" aria-hidden="true"><i></i></span>
-          <div>
-            <h2 id="lobby-title" tabindex="-1">Online lobby</h2>
-            <p id="lobby-connection" role="status"></p>
+    <section id="lobby" aria-label="Game lobby">
+      <div class="home-grid">
+        <section class="home-card home-local" aria-labelledby="local-title">
+          <div class="home-hero" aria-hidden="true">
+            <canvas id="lobby-art" width="192" height="128"></canvas>
           </div>
-        </div>
-        <button id="lobby-back" class="mode" type="button">Back to menu</button>
-      </header>
-      <p id="lobby-feedback" role="status" hidden></p>
-      <div class="lobby-actions">
-        <p id="lobby-queue" aria-live="polite" hidden></p>
-        <button id="lobby-cancel" class="mode" type="button" hidden>Cancel queue</button>
-        <button id="lobby-retry" class="mode primary" type="button" hidden>Retry connection</button>
-      </div>
-      <div class="lobby-grid">
-        <section class="lobby-card lobby-modes" aria-labelledby="lobby-modes-title">
-          <h3 id="lobby-modes-title">Choose a mode</h3>
-          <div id="lobby-modes" class="lobby-mode-grid"></div>
+          <div class="home-card-content">
+            <header class="home-card-heading">
+              <h2 id="local-title">Local play</h2>
+              <span>Offline</span>
+            </header>
+            <div id="mode-buttons">
+              <button id="solo" class="mode primary launch-mode" type="button">
+                <b>Solo</b><span class="lobby-formation" aria-hidden="true"><i></i></span>
+              </button>
+              <button id="coop" class="mode launch-mode" type="button">
+                <b>Local co-op</b><span class="lobby-formation" aria-hidden="true"><i data-color="amber"></i><i data-color="cyan"></i></span>
+              </button>
+              <button id="continue-solo" class="mode" type="button" aria-label="Continue solo" aria-describedby="continue-stage" hidden>Continue solo <small id="continue-stage" hidden></small><span aria-hidden="true">›</span></button>
+            </div>
+            <p id="progress-status" role="status" hidden></p>
+          </div>
         </section>
-        <section class="lobby-card lobby-rooms" aria-labelledby="lobby-rooms-title">
-          <h3 id="lobby-rooms-title">Waiting rooms</h3>
+        <section class="home-card home-map home-card-content" aria-labelledby="map-title">
+          <header class="home-card-heading">
+            <h2 id="map-title">Campaign map</h2>
+            <span id="map-source">Built-in</span>
+          </header>
+          <div class="map-frame">
+            <canvas id="map-preview" width="156" height="156" role="img"></canvas>
+          </div>
+          <div class="map-stage-select">
+            <button id="stage-prev" class="mode map-step" type="button" aria-label="Previous stage">‹</button>
+            <button id="show-maps" class="mode map-choice" type="button" aria-haspopup="dialog">
+              <span id="map-stage"></span><b id="map-name"></b><small>Browse maps</small>
+            </button>
+            <button id="stage-next" class="mode map-step" type="button" aria-label="Next stage">›</button>
+          </div>
+          <p id="map-key" class="map-key"><span>Enemy spawn</span><span>Player spawn</span><span>Depot</span></p>
+        </section>
+        <section class="home-card home-network home-card-content" aria-labelledby="lobby-title">
+          <header class="home-card-heading">
+            <h2 id="lobby-title" tabindex="-1">Online play</h2>
+            <span id="lobby-connection" role="status"></span>
+          </header>
+          <div id="lobby-modes" class="lobby-mode-grid"></div>
+          <label id="online-stage-choice" class="online-stage-choice" for="online-stage">
+            <input id="online-stage" type="checkbox" />
+            <span><b id="online-stage-name">Use selected stage in co-op</b><small id="online-stage-description">Quick match when unchecked</small></span>
+          </label>
+          <p id="lobby-feedback" role="status" hidden></p>
+          <div class="lobby-session-actions">
+            <button id="open-lobby" class="mode" type="button" hidden>Connect to Open Room</button>
+            <button id="lobby-back" class="mode" type="button" hidden>Disconnect</button>
+          </div>
+          <div class="lobby-actions">
+            <p id="lobby-queue" aria-live="polite" hidden></p>
+            <button id="lobby-cancel" class="mode" type="button" hidden>Cancel queue</button>
+            <button id="lobby-retry" class="mode" type="button" hidden>Retry connection</button>
+          </div>
+          <div class="mode-group room-modes" role="group" aria-label="Direct room games" hidden>
+            <button id="room" class="mode" type="button">Room co-op</button>
+            <button id="coop4" class="mode" type="button">4-player co-op</button>
+            <button id="duel" class="mode" type="button">1v1</button>
+            <button id="teams" class="mode" type="button">2v2</button>
+          </div>
+        </section>
+        <section class="home-card home-card-content lobby-rooms" aria-labelledby="lobby-rooms-title">
+          <header class="home-card-heading"><h2 id="lobby-rooms-title">Waiting rooms</h2></header>
           <p id="lobby-empty-rooms"></p>
           <ul id="lobby-waiting" class="lobby-list"></ul>
         </section>
-        <section class="lobby-card lobby-pilots" aria-labelledby="lobby-pilots-title">
-          <h3 id="lobby-pilots-title">Online pilots <span id="lobby-online" aria-label="Online pilot count">—</span></h3>
+        <section class="home-card home-card-content lobby-pilots" aria-labelledby="lobby-pilots-title">
+          <header class="home-card-heading"><h2 id="lobby-pilots-title">Online pilots</h2><span id="lobby-online" aria-label="Online pilot count">—</span></header>
+          <p id="lobby-empty-pilots"></p>
           <ul id="lobby-roster" class="lobby-list"></ul>
         </section>
       </div>
     </section>
 
-    <div id="game-station" class="station">
+    <dialog id="maps-dialog" class="home-dialog" aria-labelledby="maps-title">
+      <header class="home-dialog-header">
+        <div><h2 id="maps-title">Choose a stage</h2><p id="maps-source"></p></div>
+        <form method="dialog"><button class="mode" type="submit">Close</button></form>
+      </header>
+      <div id="maps-grid" class="maps-grid"></div>
+    </dialog>
+    <dialog id="rules-dialog" class="home-dialog rules-dialog" aria-labelledby="rules-title">
+      <header class="home-dialog-header">
+        <h2 id="rules-title">Battle rules</h2>
+        <form method="dialog"><button class="mode" type="submit">Close</button></form>
+      </header>
+      <div class="rules-body">
+        <section><h3>Defense</h3><p>Protect the depot and defeat every enemy to advance. You carry lives, score, and tank level to the next stage. You lose if the depot is destroyed or your team runs out of lives.</p></section>
+        <section><h3>1v1 and 2v2</h3><p>Destroy the opposing base to win. Your tank respawns near your base, and friendly fire is disabled.</p></section>
+        <section><h3>Controls</h3><p>Move with WASD or the arrow keys. Fire with Space or Enter. In local co-op, Amber uses WASD and Space, and Cyan uses the arrows and Enter. Touch controls appear on supported devices.</p></section>
+        <section><h3>Defense power-ups</h3><p>Destroy flashing enemy tanks for power-ups.</p><ul id="rules-pickups" class="rules-pickups"></ul></section>
+      </div>
+    </dialog>
+
+    <div id="game-station" class="station" hidden>
       <section class="field" aria-label="Battlefield">
         <div class="field-top">
-          <span class="field-label"><i class="signal" aria-hidden="true"></i> <strong id="campaign-stage" hidden></strong> <span id="field-name">Ironwood Depot</span></span>
+          <span class="field-label"><i class="signal" aria-hidden="true"></i> <strong id="campaign-stage" hidden></strong> <span id="field-name">Battlefield</span></span>
           <span id="campaign-countdown" role="status" hidden></span>
           <span id="base-status">Base secure</span>
         </div>
         <div class="frame">
-          <div id="arena" aria-label="Ironwood tank arena"></div>
+          <div id="arena" aria-label="Tank arena"></div>
         </div>
         <div class="hud" aria-label="Battle statistics">
           <div id="score-card"><span>Score</span><strong id="score">0000</strong></div>
@@ -103,26 +172,11 @@
           <h2 id="mission-title">Defend the depot</h2>
           <p id="mission-text">Keep your base intact and clear the enemy armor.</p>
         </div>
-        <div id="mode-buttons">
-          <div class="mode-group" role="group" aria-label="Same-screen games">
-            <button id="solo" class="mode primary" type="button">Solo</button>
-            <button id="coop" class="mode" type="button">Local co-op</button>
-          </div>
-          <button id="continue-solo" class="mode" type="button" aria-label="Continue solo" aria-describedby="continue-stage" hidden>Continue solo <small id="continue-stage" hidden></small><span aria-hidden="true">›</span></button>
-          <button id="open-lobby" class="mode" type="button" hidden>Online lobby <span aria-hidden="true">›</span></button>
-          <div class="mode-group room-modes" role="group" aria-label="Room games">
-            <button id="room" class="mode" type="button">Room co-op</button>
-            <button id="coop4" class="mode" type="button" hidden>4-player co-op</button>
-            <button id="duel" class="mode" type="button" hidden>1v1</button>
-            <button id="teams" class="mode" type="button" hidden>2v2</button>
-          </div>
-        </div>
         <div id="match-buttons" hidden>
           <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>
           <button id="open-rematch" class="mode primary" type="button" hidden>Rematch</button>
-          <button id="menu" class="mode" type="button"><b id="menu-label">Back to menu</b> <span aria-hidden="true">›</span></button>
+          <button id="menu" class="mode" type="button"><b id="menu-label">Back to lobby</b> <span aria-hidden="true">›</span></button>
         </div>
-        <p id="progress-status" role="status" hidden></p>
         <p id="room-status" role="status" hidden></p>
         <div id="touch-controls" class="touch" aria-label="Touch controls" hidden></div>
         <div class="help">

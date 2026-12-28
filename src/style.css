@@ -43,7 +43,7 @@ p, h1, h2 { margin: 0; }
 }
 .brand { display: flex; min-width: 0; align-items: center; gap: 13px; }
 .brand h1 { display: flex; }
-#wordmark { width: clamp(148px, 29vw, 249px); height: auto; image-rendering: pixelated; }
+#wordmark { width: clamp(165px, 34vw, 272px); height: auto; image-rendering: pixelated; }
 .emblem {
   width: 38px;
   height: 38px;

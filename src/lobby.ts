@@ -1,3 +1,4 @@
+import { lockLocalLaunch } from "./home.js";
 import { element } from "./hud.js";
 import type { LobbyInput, LobbyTableView, LobbyView } from "./lobbyContract.js";
 import type { Input, RoomMode } from "./model.js";
@@ -21,33 +22,34 @@ export class Lobby {
   private connection?: OpenClient;
   private view?: LobbyView;
   private names: PilotNames = new Map();
-  private status = "closed";
+  private status = "available";
   private pending?: { revision: number; type: Command["type"]; timer: number };
   private feedback = "";
-  private active = false;
   private generation = 0;
 
   constructor(
     private readonly target: OpenTarget,
     private readonly onMatch: (match?: OpenMatch) => void,
     private readonly onExit: () => void,
+    private readonly onlineStage: () => number | undefined,
   ) {
+    element("open-lobby").addEventListener("click", () => this.open());
+    element("lobby-back").addEventListener("click", () => this.close());
     element("lobby-cancel").addEventListener("click", () => this.cancel());
     element("lobby-retry").addEventListener("click", () => this.open());
-    element("lobby-back").addEventListener("click", onExit);
     element("open-rematch").addEventListener("click", () => this.tableCommand("rematch"));
   }
 
   private render(): void {
-    if (!this.active) return;
     const table = this.view?.table;
+    lockLocalLaunch(this.blocksLocal());
     if (this.view && table) {
       renderMatchRoom(this.view, table, this.names, this.status === "connected");
     } else {
       renderLobby(this.tiles, this.status === "connected" ? this.view : undefined, this.names,
         this.status, !!this.pending, this.feedback);
     }
-    this.onMatch(table && { table, status: this.status, pending: !!this.pending, feedback: this.feedback });
+    if (table || this.status === "connected") this.onMatch(table && { table, status: this.status, pending: !!this.pending, feedback: this.feedback });
   }
 
   private clearPending(): void {
@@ -80,19 +82,21 @@ export class Lobby {
 
   close(): void {
     this.generation++;
-    this.active = false;
     this.clearPending();
     this.connection?.close();
     this.connection = undefined;
     this.view = undefined;
     this.names = new Map();
     this.feedback = "";
+    this.status = "available";
+    this.render();
   }
 
-  open(): void {
+  private open(): void {
     this.close();
-    this.active = true;
     const attempt = this.generation;
+    this.status = "connecting";
+    this.render();
     this.connection = new OpenClient(this.target, (next, players) => {
       if (attempt === this.generation) this.received(next, players);
     }, next => {
@@ -116,8 +120,14 @@ export class Lobby {
     this.render();
   }
 
+  blocksLocal(): boolean {
+    return this.status === "connected" && (this.view?.self.status === "queued" || this.pending?.type === "queue");
+  }
+
   private queue(mode: RoomMode): void {
-    if (this.view?.self.status === "idle") this.send({ type: "queue", mode, revision: this.view.self.revision });
+    if (this.view?.self.status !== "idle") return;
+    const stage = mode === "coop" || mode === "coop4" ? this.onlineStage() : undefined;
+    this.send({ type: "queue", mode, revision: this.view.self.revision, ...(stage === undefined ? {} : { stage }) });
   }
 
   private cancel(): void {
@@ -130,8 +140,11 @@ export class Lobby {
   }
 
   leaveMatch(): void {
-    if (this.status !== "connected") this.onExit();
-    else this.tableCommand(this.view?.table?.result ? "return" : "leave-match");
+    if (this.status === "connected") this.tableCommand(this.view?.table?.result ? "return" : "leave-match");
+    else {
+      this.close();
+      this.onExit();
+    }
   }
 
   battle(input: Input, immediate: boolean): void {

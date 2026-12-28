@@ -29,7 +29,7 @@ export function renderStage(state: State, visible: boolean): void {
   stage.hidden = !campaign;
   countdown.hidden = true;
   if (!campaign) {
-    text(element("field-name"), isVersus(state.mode) ? "Base battle" : "Ironwood Depot");
+    text(element("field-name"), isVersus(state.mode) ? "Base battle" : "Battlefield");
     return;
   }
   text(stage, `Stage ${stageNumber(campaign.stage)} / ${STAGE_COUNT}`);
@@ -58,7 +58,7 @@ function savedPackId(): string | undefined {
   const state = slot.data.state;
   if (!isRecord(state) || !isRecord(state.campaign)) return;
   const pack = state.campaign.pack;
-  return typeof pack === "string" && pack !== DEFAULT_PACK ? pack : undefined;
+  return typeof pack === "string" && pack.startsWith("local-") ? pack : undefined;
 }
 
 export class CampaignPacks {
@@ -70,7 +70,7 @@ export class CampaignPacks {
   private stored?: PackSource;
   private packId?: string;
 
-  constructor(private readonly inMenu: () => boolean) {
+  constructor(private readonly inMenu: () => boolean, private readonly onPackChanged: () => void) {
     if (this.standalone) this.restore();
     this.renderChoice();
     this.file.addEventListener("change", () => { void this.readFile(); });
@@ -120,6 +120,7 @@ export class CampaignPacks {
     this.persist({ manifest, active: true });
     this.packId = registerStagePack(manifest);
     this.report("Imported stages selected for new local games.");
+    this.onPackChanged();
   }
 
   private async readFile(): Promise<void> {
@@ -146,6 +147,7 @@ export class CampaignPacks {
       const active = this.choose.value === "local";
       this.persist({ ...this.stored, active });
       this.report(active ? "New local games use imported stages." : "New local games use built-in stages.");
+      this.onPackChanged();
     } catch {
       this.report("The stage selection could not be saved.");
     }
