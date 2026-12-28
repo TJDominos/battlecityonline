@@ -6,7 +6,12 @@ import { openGame, isLobbyInput } from "../.local/host/server/openRoom.js";
 import {
   OPEN_CAPACITY, QUEUE_TIMEOUT_TICKS, RECONNECT_GRACE_TICKS,
 } from "../.local/host/src/lobbyContract.js";
+import { reinforcementInterval } from "../.local/host/src/ai.js";
+import { defenseCount } from "../.local/host/src/classic.js";
+import { POINTS_PER_ENEMY } from "../.local/host/src/defense.js";
 import { HZ } from "../.local/host/src/model.js";
+import { isRoomBattlefield } from "../.local/host/src/roomSnapshot.js";
+import { DEFAULT_PACK, STAGE_BREAK_TICKS, STAGE_COUNT, stageTiles } from "../.local/host/src/stages.js";
 
 const [a, b, c, d, e, f] = ["actor-a", "actor-b", "actor-c", "actor-d", "actor-e", "actor-f"];
 const roomId = "internal-room-match";
@@ -36,8 +41,8 @@ class Domain {
     return this.intent(id, "battle", { tableId, mode, input: { dir: "up", fire: true, seq, fireSeq: 0 }, ...fields });
   }
 
-  queue(id, mode = "duel") {
-    return this.intent(id, "queue", { mode });
+  queue(id, mode = "duel", stage) {
+    return this.intent(id, "queue", stage === undefined ? { mode } : { mode, stage });
   }
 
   async step(...inputs) {
@@ -93,6 +98,120 @@ test("waiting rooms use FIFO seats, preserve identity at launch, and support par
   assert.equal(room.view(c).table.battlefield.seed, 0);
   assert.deepEqual(room.view(e).roster.map(member => member.playerId), [a, b, c, d, e]);
   assert.deepEqual(before.tables[0].players, [c]);
+});
+
+test("explicit stage requests use exact FIFO rooms and quick match fills the oldest compatible room", async () => {
+  const room = new Domain([a, b, c, d, e, f]);
+  await room.step(room.queue(a, "coop", 7), room.queue(b, "coop", STAGE_COUNT));
+  const waiting = room.view(f).waitingRooms;
+  assert.deepEqual(waiting.map(table => [table.id, table.stage, table.capacity]), [
+    ["table-1", 7, 2], ["table-2", STAGE_COUNT, 2],
+  ]);
+  assert.equal(room.view(a).self.queuedStage, 7);
+  assert.equal(room.view(b).self.queuedStage, STAGE_COUNT);
+  assert.equal(room.view(f).self.queuedStage, undefined);
+  await room.step(room.queue(c, "coop", STAGE_COUNT), room.queue(d, "coop"));
+  assert.equal(room.view(c).table.id, waiting[1].id);
+  assert.equal(room.view(d).table.id, waiting[0].id);
+  assert.equal(room.view(d).table.stage, 7);
+  assert.equal(room.view(c).table.stage, STAGE_COUNT);
+  assert.equal(room.view(d).self.queuedStage, undefined);
+  assert.deepEqual(room.view(f).waitingRooms, []);
+  assert.equal(room.view(f).table, undefined);
+  assert(!JSON.stringify(room.view(d)).includes(waiting[1].id));
+  await room.step(room.queue(e, "coop"));
+  assert.equal(room.view(e).self.queuedStage, 1);
+  assert.equal(room.view(f).waitingRooms[0].stage, 1);
+  await room.step(room.queue(f, "coop", 1));
+  assert.equal(room.view(f).table.battlefield.campaign.stage, 1);
+});
+
+test("four-player stage queues preserve compatible ordering and isolate incompatible requests", async () => {
+  const room = new Domain([a, b, c, d, e, f]);
+  await room.step(room.queue(a, "coop4", 7), room.queue(b, "coop4", STAGE_COUNT));
+  await room.step(room.queue(c, "coop4"), room.queue(d, "coop4", 7), room.queue(e, "coop4", 7));
+  const table = room.view(e).table;
+  assert.equal(table.id, "table-1");
+  assert.equal(table.stage, 7);
+  assert.equal(table.seat, "p4");
+  assert.deepEqual(table.battlefield.tiles, stageTiles(7));
+  assert.equal(table.battlefield.campaign.pack, DEFAULT_PACK);
+  assert.equal(table.battlefield.tick, 0);
+  assert.equal(table.battlefield.score, 0);
+  assert(table.battlefield.players.every(tank => tank.lives === 3 && tank.level === 1));
+  assert.equal(room.view(b).self.waitingTableId, "table-2");
+  assert.equal(room.view(b).self.queuedStage, STAGE_COUNT);
+  assert.equal(room.view(f).table, undefined);
+});
+
+test("only co-op can request an in-range integer stage with no additional fields", async () => {
+  const room = new Domain([a, b, c]);
+  const invalid = [
+    ...[undefined, null, "7", 0, -1, 7.5, NaN, Infinity, STAGE_COUNT + 1].map(stage => ({ mode: "coop", stage })),
+    { mode: "duel", stage: 1 }, { mode: "teams", stage: 1 }, { mode: "solo", stage: 1 },
+    { mode: "coop4", stage: 7, pack: "local-custom" }, { mode: "coop", stage: 7, seed: 9 },
+    { mode: "coop", level: 4 }, { mode: "coop", stage: 7, score: 1000 },
+  ].map(fields => room.intent(a, "queue", fields));
+  assert(invalid.every(({ data }) => !isLobbyInput(data)));
+  await room.step(...invalid);
+  assert.deepEqual(room.view(b).waitingRooms, []);
+  assert.equal(room.view(a).self.status, "idle");
+  await room.step(room.queue(a, "teams"));
+  assert(!Object.hasOwn(room.view(a).self, "queuedStage"));
+  assert(!Object.hasOwn(room.view(c).waitingRooms[0], "stage"));
+});
+
+function arrangeClearedStage(room) {
+  const battlefield = room.current.state.tables[0].round.battlefield;
+  const deployed = defenseCount(battlefield.mode);
+  battlefield.tick = (deployed - battlefield.enemies.length) * reinforcementInterval(battlefield.mode);
+  battlefield.classic.spawned = deployed;
+  battlefield.score = deployed * POINTS_PER_ENEMY;
+  battlefield.remaining = 0;
+  battlefield.enemies = [];
+}
+
+test("selected co-op keeps the initial stage through intermission, reconnect and a fresh private rematch", async () => {
+  const room = new Domain([a, b, c, d]);
+  await room.step(room.queue(a, "coop", 7), room.queue(b, "coop", 7));
+  const first = room.view(a).table.id;
+  const stale = room.battle(a, 99);
+  arrangeClearedStage(room);
+  await room.step();
+  assert.equal(room.view(a).table.battlefield.campaign.advanceTicks, STAGE_BREAK_TICKS);
+  await room.elapse(STAGE_BREAK_TICKS);
+  const advanced = room.view(a).table;
+  assert.equal(advanced.stage, 7);
+  assert.equal(advanced.battlefield.campaign.stage, 8);
+  assert(isRoomBattlefield(JSON.parse(JSON.stringify(advanced.battlefield)), "coop"));
+
+  room.leave(b);
+  assert.equal(room.view(a).table.paused, true);
+  assert.equal(room.view(c).table, undefined);
+  room.join(b);
+  assert.equal(room.view(b).table.id, first);
+  assert.equal(room.view(b).table.stage, 7);
+  assert.equal(room.view(b).table.battlefield.campaign.stage, 8);
+  await room.step(stale);
+  assert.equal(room.view(a).table.battlefield.players[0].lastSeq, -1);
+  await room.step(room.intent(a, "leave-match", { tableId: first }));
+  assert.equal(room.view(b).table.result.reason, "left");
+  await room.step(room.queue(c, "coop", 8), room.intent(a, "rematch", { tableId: first }));
+  assert.equal(room.view(a).self.queuedStage, 7);
+  assert.notEqual(room.view(a).self.waitingTableId, room.view(c).self.waitingTableId);
+  await room.step(room.intent(b, "rematch", { tableId: first }));
+  const rematch = room.view(b).table;
+  assert.notEqual(rematch.id, first);
+  assert.equal(rematch.stage, 7);
+  assert.equal(rematch.battlefield.campaign.stage, 7);
+  assert.equal(rematch.battlefield.score, 0);
+  assert.equal(rematch.battlefield.tick, 0);
+  assert(rematch.battlefield.players.every(tank => tank.lives === 3 && tank.level === 1));
+  const wrongTable = room.battle(a, 100, { tableId: first });
+  await room.step(wrongTable, stale, room.intent(a, "leave-match", { tableId: first }));
+  assert.equal(room.view(b).table.battlefield.players[0].lastSeq, -1);
+  assert.equal(room.view(b).table.result, undefined);
+  assert.equal(room.view(d).table, undefined);
 });
 
 test("four distinct players start a private table and duplicate or malformed commands cannot fill one", async () => {

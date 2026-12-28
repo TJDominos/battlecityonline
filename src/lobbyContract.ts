@@ -21,6 +21,7 @@ export interface LobbyMember extends LobbyParticipant {
 export interface LobbyWaitingRoom {
   id: string;
   mode: RoomMode;
+  stage?: number;
   participants: LobbyParticipant[];
   capacity: number;
 }
@@ -35,6 +36,7 @@ export interface LobbyResult {
 export interface LobbyTableView {
   id: string;
   mode: RoomMode;
+  stage?: number;
   seat: Seat;
   participants: (LobbyParticipant & { seat: Seat })[];
   battlefield: State;
@@ -49,12 +51,17 @@ export interface LobbyView {
   onlineCount: number;
   queueCounts: Record<RoomMode, number>;
   waitingRooms: LobbyWaitingRoom[];
-  self: LobbyMember & { revision: number; queueTicks?: number; waitingTableId?: string };
+  self: LobbyMember & {
+    revision: number;
+    queueTicks?: number;
+    waitingTableId?: string;
+    queuedStage?: number;
+  };
   table?: LobbyTableView;
 }
 
 export type LobbyInput =
-  | { type: "queue"; mode: RoomMode; revision: number }
+  | { type: "queue"; mode: RoomMode; revision: number; stage?: number }
   | { type: "cancel"; revision: number }
   | { type: "leave-match" | "return" | "rematch"; tableId: string; revision: number }
   | { type: "battle"; tableId: string; mode: RoomMode; revision: number; input: Input };

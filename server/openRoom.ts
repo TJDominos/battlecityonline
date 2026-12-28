@@ -2,20 +2,26 @@ import type { GameServer, MatchConfig, TickContext } from "#server-sdk";
 import { OPEN_CAPACITY, RECONNECT_GRACE_TICKS } from "../src/lobbyContract.js";
 import type { LobbyInput } from "../src/lobbyContract.js";
 import { HZ } from "../src/model.js";
-import { isRoomMode } from "../src/modes.js";
+import { isRoomMode, isVersus } from "../src/modes.js";
+import { STAGE_COUNT } from "../src/stages.js";
 import { isInteger, isRecord } from "../src/stateValidation.js";
-import { isBattleInput } from "./game.js";
+import { GAME_TITLE, isBattleInput } from "./game.js";
 import { project } from "./projection.js";
 import {
   advanceTables, finishTable, joinQueue, leaveQueue, pruneTables,
-  setActivity, startQueuedTables, tableMembers, tableOf,
+  initialStage, setActivity, startQueuedTables, tableMembers, tableOf,
 } from "./tables.js";
 import type { BattleFrame, Member, OpenState } from "./tables.js";
 
 export function isLobbyInput(value: unknown): value is LobbyInput {
   if (!isRecord(value) || !isInteger(value.revision)) return false;
   const keys = Object.keys(value).length;
-  if (value.type === "queue") return keys === 3 && isRoomMode(value.mode);
+  if (value.type === "queue") {
+    if (!isRoomMode(value.mode)) return false;
+    return "stage" in value
+      ? keys === 4 && !isVersus(value.mode) && isInteger(value.stage, 1, STAGE_COUNT)
+      : keys === 3;
+  }
   if (value.type === "cancel") return keys === 2;
   if (typeof value.tableId !== "string" || !/^table-[1-9][0-9]{0,15}$/.test(value.tableId)) return false;
   if (value.type === "battle") {
@@ -108,7 +114,7 @@ function applyCommand(
 ): void {
   const { status } = member.activity;
   if (data.type === "queue") {
-    if (status === "idle") joinQueue(state, member, data.mode);
+    if (status === "idle") joinQueue(state, member, data.mode, data.stage);
     return;
   }
   if (data.type === "cancel") {
@@ -119,7 +125,9 @@ function applyCommand(
   if (!table || table.status === "waiting" || table.id !== data.tableId) return;
   if (data.type === "leave-match" && status === "playing") finishTable(state, table, "left");
   if (data.type === "return" && status === "result") setActivity(member, { status: "idle" });
-  if (data.type === "rematch" && status === "result") joinQueue(state, member, table.mode);
+  if (data.type === "rematch" && status === "result") {
+    joinQueue(state, member, table.mode, initialStage(table));
+  }
 }
 
 function currentFrames(state: OpenState, ctx: TickContext): BattleFrame[] {
@@ -159,7 +167,7 @@ async function tickRoom(ctx: TickContext, state: OpenState, players?: readonly s
 export function openGame(): GameServer<OpenState> {
   return {
     manifest: () => ({
-      title: "Ironwood",
+      title: GAME_TITLE,
       version: "0.1.0",
       minPlayers: 1,
       maxPlayers: OPEN_CAPACITY,

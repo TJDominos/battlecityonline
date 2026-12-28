@@ -2,7 +2,7 @@ import type { JsonValue } from "#server-sdk";
 import type { LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRoom } from "../src/lobbyContract.js";
 import { seatsFor } from "../src/modes.js";
 import type { MatchTable, Member, OpenState } from "./tables.js";
-import { memberById, reconnectTicks, tableOf } from "./tables.js";
+import { initialStage, memberById, reconnectTicks, tableOf } from "./tables.js";
 
 function participant({ alias, online }: Member) {
   return { alias, online };
@@ -21,9 +21,11 @@ function tableView(state: OpenState, member: Member, table: MatchTable): LobbyTa
   const seat = seatsFor(table.mode).find(seat => table.round.seats[seat] === member.id);
   if (!seat) throw new Error("The lobby member's table has no matching seat.");
   const grace = reconnectTicks(state, table);
+  const stage = initialStage(table);
   return {
     id: table.id,
     mode: table.mode,
+    ...(stage !== undefined ? { stage } : {}),
     seat,
     participants: seatsFor(table.mode).map(seat => {
       const id = table.round.seats[seat];
@@ -38,12 +40,17 @@ function tableView(state: OpenState, member: Member, table: MatchTable): LobbyTa
 }
 
 function waitingRooms(state: OpenState): LobbyWaitingRoom[] {
-  return state.tables.flatMap(table => table.status === "waiting" ? [{
-    id: table.id,
-    mode: table.mode,
-    participants: table.players.map(id => participant(memberById(state, id))),
-    capacity: seatsFor(table.mode).length,
-  }] : []);
+  return state.tables.flatMap(table => {
+    if (table.status !== "waiting") return [];
+    const stage = initialStage(table);
+    return [{
+      id: table.id,
+      mode: table.mode,
+      ...(stage !== undefined ? { stage } : {}),
+      participants: table.players.map(id => participant(memberById(state, id))),
+      capacity: seatsFor(table.mode).length,
+    }];
+  });
 }
 
 export function project(state: OpenState, active: readonly string[]): Record<string, JsonValue> {
@@ -55,6 +62,7 @@ export function project(state: OpenState, active: readonly string[]): Record<str
   return Object.fromEntries(members.map((member, index) => {
     const table = tableOf(state, member);
     const { activity, revision } = member;
+    const queuedStage = table?.status === "waiting" ? initialStage(table) : undefined;
     const view: LobbyView = {
       version: 1,
       roster,
@@ -65,6 +73,7 @@ export function project(state: OpenState, active: readonly string[]): Record<str
         ...roster[index], revision,
         ...(activity.status === "queued" ? {
           queueTicks: activity.deadline - state.tick, waitingTableId: activity.tableId,
+          ...(queuedStage !== undefined ? { queuedStage } : {}),
         } : {}),
       },
       ...(table && table.status !== "waiting" ? { table: tableView(state, member, table) } : {}),

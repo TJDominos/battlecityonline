@@ -6,6 +6,7 @@ import { createCampaign, step } from "../src/simulation.js";
 import { DEFAULT_PACK } from "../src/stages.js";
 
 export { ROOM_MODES };
+export const GAME_TITLE = "Battle City Online";
 
 interface RoomState {
   battlefield: State;
@@ -34,14 +35,15 @@ function matchSeed({ matchId, options }: MatchConfig): number {
   return seed >>> 0;
 }
 
-function initialize(mode: RoomMode, config: MatchConfig): { state: RoomState; joinable: false } {
+function initialize(mode: RoomMode, config: MatchConfig, firstStage: number): { state: RoomState; joinable: false } {
   const roster = seatsFor(mode);
   if (config.players.length !== roster.length || new Set(config.players).size !== roster.length
     || config.players.some(player => !player)) {
     throw new Error("The match needs the configured number of distinct admitted players.");
   }
   const seats = Object.fromEntries(roster.map((seat, index) => [seat, config.players[index]]));
-  return { state: { battlefield: createCampaign(mode, matchSeed(config)), seats }, joinable: false };
+  const battlefield = createCampaign(mode, matchSeed(config), DEFAULT_PACK, firstStage);
+  return { state: { battlefield, seats }, joinable: false };
 }
 
 function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input> {
@@ -79,18 +81,18 @@ function gameOver({ battlefield, seats }: RoomState): GameResult {
   };
 }
 
-export function roomGame(mode: RoomMode): GameServer<RoomState> {
+export function roomGame(mode: RoomMode, firstStage = 1): GameServer<RoomState> {
   const capacity = seatsFor(mode).length;
   return {
     manifest: () => ({
-      title: "Ironwood",
+      title: GAME_TITLE,
       version: "0.1.0",
       minPlayers: capacity,
       maxPlayers: capacity,
       tickRateHz: HZ,
       persistentTable: false,
     }),
-    init: config => initialize(mode, config),
+    init: config => initialize(mode, config, firstStage),
     tick(ctx, state) {
       if (state.battlefield.campaign && state.battlefield.campaign.pack !== DEFAULT_PACK) {
         throw new Error("The host supplied a stage pack that is unavailable in rooms.");

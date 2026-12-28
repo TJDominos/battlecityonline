@@ -3,7 +3,7 @@ import { QUEUE_TIMEOUT_TICKS } from "../src/lobbyContract.js";
 import type { LobbyInput, LobbyResult } from "../src/lobbyContract.js";
 import type { RoomMode } from "../src/model.js";
 import { HZ } from "../src/model.js";
-import { ROOM_MODES, seatsFor } from "../src/modes.js";
+import { isVersus, ROOM_MODES, seatsFor } from "../src/modes.js";
 import { roomGame } from "./game.js";
 
 export type Activity =
@@ -27,6 +27,7 @@ interface WaitingTable {
   mode: RoomMode;
   status: "waiting";
   players: string[];
+  stage?: number;
 }
 
 type MatchStatus = { status: "playing" } | { status: "result"; result: LobbyResult };
@@ -81,14 +82,23 @@ export function reconnectTicks(state: OpenState, table: MatchTable): number | un
   if (deadlines.length > 0) return Math.max(0, Math.min(...deadlines) - state.tick);
 }
 
-export function joinQueue(state: OpenState, member: Member, mode: RoomMode): void {
+export function initialStage(table: Table): number | undefined {
+  if (isVersus(table.mode)) return;
+  if (table.status === "waiting") return table.stage ?? 1;
+  return table.round.battlefield.campaign?.firstStage ?? 1;
+}
+
+export function joinQueue(state: OpenState, member: Member, mode: RoomMode, stage?: number): void {
   const capacity = seatsFor(mode).length;
   let table = state.tables.find(
     (candidate): candidate is WaitingTable => candidate.status === "waiting"
-      && candidate.mode === mode && candidate.players.length < capacity,
+      && candidate.mode === mode && candidate.players.length < capacity
+      && (stage === undefined || initialStage(candidate) === stage),
   );
   if (!table) {
-    table = { id: `table-${state.nextTable++}`, mode, status: "waiting", players: [] };
+    table = { id: `table-${state.nextTable++}`, mode, status: "waiting", players: [],
+      ...(stage !== undefined ? { stage } : {}),
+    };
     state.tables.push(table);
   }
   table.players.push(member.id);
@@ -150,7 +160,7 @@ async function startTable(state: OpenState, table: WaitingTable): Promise<MatchT
     players,
     tickRateHz: HZ,
   };
-  const { state: round } = await games.get(mode)!.init(config);
+  const { state: round } = await roomGame(mode, initialStage(table)).init(config);
   for (const id of players) setActivity(memberById(state, id), { status: "playing", tableId: table.id });
   return { id, mode, status: "playing", round };
 }
