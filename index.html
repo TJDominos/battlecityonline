@@ -111,7 +111,10 @@
           </div>
         </section>
         <section class="home-card home-card-content lobby-rooms" aria-labelledby="lobby-rooms-title">
-          <header class="home-card-heading"><h2 id="lobby-rooms-title">Waiting rooms</h2></header>
+          <header class="home-card-heading">
+            <h2 id="lobby-rooms-title">Waiting rooms</h2>
+            <button id="show-records" class="mode records-action records-entry" type="button" aria-haspopup="dialog">Records</button>
+          </header>
           <p id="lobby-empty-rooms"></p>
           <ul id="lobby-waiting" class="lobby-list"></ul>
         </section>
@@ -122,6 +125,43 @@
         </section>
       </div>
     </section>
+
+    <dialog id="records-dialog" class="home-dialog" aria-labelledby="records-title">
+      <header class="home-dialog-header">
+        <h2 id="records-title">Records</h2>
+        <button id="records-close" class="mode records-action" type="button" autofocus>Close</button>
+      </header>
+      <section id="records-catalog" aria-label="Completed battles">
+        <p id="records-status" role="status" tabindex="-1"></p>
+        <ul id="records-list"></ul>
+        <div class="records-pagination">
+          <button id="records-prev" class="mode records-action" type="button" hidden>Previous page</button>
+          <button id="records-next" class="mode records-action" type="button" hidden>Next page</button>
+          <button id="records-retry" class="mode records-action" type="button" hidden>Retry</button>
+        </div>
+      </section>
+      <section id="replay-player" aria-label="Replay player" hidden>
+        <div id="replay-arena" hidden></div>
+        <div id="replay-panel">
+          <p id="replay-result"></p>
+          <p id="replay-field-status" hidden></p>
+          <div class="replay-actions">
+            <button id="replay-toggle" class="mode records-action" type="button">Pause</button>
+            <div class="replay-speed-group">
+              <label for="replay-speed">Speed</label>
+              <select id="replay-speed">
+                <option value="0.5">0.5×</option><option value="1">1×</option>
+                <option value="2">2×</option><option value="4">4×</option>
+              </select>
+            </div>
+          </div>
+          <div class="replay-time-line"><label for="replay-position">Replay position</label><span id="replay-time"></span></div>
+          <input id="replay-position" type="range" min="0" max="0" value="0" step="1" />
+          <p id="replay-status" role="status"></p>
+          <button id="replay-retry" class="mode records-action" type="button" hidden>Retry segment</button>
+        </div>
+      </section>
+    </dialog>
 
     <dialog id="maps-dialog" class="home-dialog" aria-labelledby="maps-title">
       <header class="home-dialog-header">

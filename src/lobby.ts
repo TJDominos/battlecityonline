@@ -36,6 +36,7 @@ export class Lobby {
     private readonly onMatch: (match?: OpenMatch) => void,
     private readonly onExit: () => void,
     private readonly onlineStage: () => number | "random",
+    private readonly onRecordsBlocked: (blocked: boolean) => void,
   ) {
     element("open-lobby").addEventListener("click", () => this.open());
     element("lobby-back").addEventListener("click", () => this.close());
@@ -51,6 +52,8 @@ export class Lobby {
   private render(): void {
     const table = this.view?.table;
     lockLocalLaunch(this.blocksLocal());
+    const busy = ["connecting", "matching", "reconnecting"].includes(this.status);
+    this.onRecordsBlocked(busy || !!table || !!this.pending || this.view?.self.status === "queued");
     if (this.view && table) {
       renderMatchRoom(this.view, table, this.names, this.status === "connected");
     } else {

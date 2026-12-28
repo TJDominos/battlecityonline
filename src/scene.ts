@@ -75,10 +75,13 @@ interface TankSprite {
   travel: number;
 }
 
-export function startScene(read: () => State, step: () => void, seat: () => Seat | undefined): Phaser.Game {
+export function startScene(
+  read: () => State, step: () => void, seat: () => Seat | undefined, parent: string | HTMLElement = "arena",
+): Phaser.Game {
   return new Phaser.Game({
     type: Phaser.CANVAS,
-    parent: "arena",
+    parent,
+    input: typeof parent === "string" ? undefined : { keyboard: false, mouse: false, touch: false },
     backgroundColor: "#31382d",
     width: COLS * TILE,
     height: ROWS * TILE,

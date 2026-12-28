@@ -12,6 +12,7 @@ import { matchNotice, renderLobby, setupModeTiles } from "./openView.js";
 import type { LocalStage } from "./packReader.js";
 import { createPlatform } from "./platform.js";
 import { createProgress } from "./progress.js";
+import { Records } from "./records.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
 import { setupSettings } from "./settings.js";
@@ -21,6 +22,7 @@ import "./home.css";
 import "./lobby.css";
 import "./mapBrowser.css";
 import "./editor.css";
+import "./records.css";
 
 type RoomRun = {
   kind: "room";
@@ -65,8 +67,10 @@ const progress = createProgress(platform.ready, (message, canContinue, canSave, 
   renderContinueStage(stage);
 });
 const target = openTarget();
+const records = new Records(target === "local");
 const lobby = target && new Lobby(
   target, showOpenMatch, () => enter({ kind: "menu" }), () => home.selectedOnlineStage(),
+  blocked => records.setBlocked(blocked),
 );
 
 function saveSolo(): Promise<void> {
@@ -190,6 +194,7 @@ function enter(next: Run, restored?: State): void {
   if (localBattle(next) || (next.kind === "room" && !next.open)) lobby?.close();
   settings.close();
   if (next.kind !== "menu") {
+    records.close();
     home.closeDialogs();
     editor.close();
   }
@@ -325,6 +330,7 @@ document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveSolo();
 });
 window.addEventListener("pagehide", () => {
+  records.close();
   void saveSolo();
   lobby?.close();
   if (run.kind === "room") run.link?.close();
