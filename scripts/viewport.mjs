@@ -9,6 +9,8 @@ import {
   colorCenter as tankPosition,
 } from "./feedback.mjs";
 
+import { checkClassicCoop, checkClassicRoom, checkClassicSolo } from "./classicViewport.mjs";
+
 const desktop = { width: 1366, height: 768 };
 const laptop = { width: 1280, height: 720 };
 const mobile = { width: 390, height: 844 };
@@ -20,7 +22,7 @@ async function checkLayout(page, viewport) {
   const minimumWidth = viewport.height < 450 ? 190 : 320;
   assert.ok(bounds && bounds.width >= minimumWidth && Math.abs(bounds.width - bounds.height) < 2,
     "Battlefield is square and usable at " + JSON.stringify({ viewport, bounds }));
-  for (const element of await page.locator(".hud, #loadout, .touch button").all()) {
+  for (const element of await page.locator(".hud, #loadout, #classic-help, .touch button").all()) {
     const box = await element.boundingBox();
     if (box) assert.ok(box.x >= 0 && box.x + box.width <= viewport.width
       && box.y >= 0 && box.y + box.height <= viewport.height - 5, "HUD or control cutoff: " + JSON.stringify({ box, viewport }));
@@ -109,7 +111,7 @@ async function checkMobile(page, viewport) {
   if (viewport === mobile) await checkCanvasResize(page);
 }
 
-async function checkCanvasResize(page) {
+async function checkCanvasResize(page, screenshot = ".local/ironwood-resize-landscape.png") {
   const client = await page.context().newCDPSession(page);
   try {
     await page.setViewportSize(landscape);
@@ -120,7 +122,7 @@ async function checkCanvasResize(page) {
       left: main.getBoundingClientRect().left, bottom: Number.parseFloat(getComputedStyle(main).paddingBottom),
     }));
     assert.ok(layout.left >= 28 && layout.bottom >= 12, "Landscape safe-area insets are applied");
-    await page.screenshot({ path: ".local/ironwood-resize-landscape.png" });
+    await page.screenshot({ path: screenshot });
   } finally {
     await client.detach();
   }
@@ -159,7 +161,7 @@ function joinFixture(onState, onStatus, mode) {
       rapidTicks: id === seat ? 120 : 0, pickupKind: "star", pickupTicks: id === seat ? 18 : 0,
     }));
   const state = {
-    mode, tick: 0, seed: 1, phase: "playing", tiles, players, enemies: [], bullets: [], effects: [],
+    mode, tick: 0, seed: 1, phase: "playing", classic: undefined, tiles, players, enemies: [], bullets: [], effects: [],
     pickups: ["star", "armor", "rapid"].map((kind, index) => ({ x: 144 + 64 * index, y: 208, kind, ttl: 120 })),
     baseAlive: true, enemyBaseAlive: pvp, score: 0, remaining: pvp ? 0 : 18,
   };
@@ -291,6 +293,14 @@ async function fixturePreview(browser) {
     const origin = "http://127.0.0.1:" + server.address().port;
     await checkPage(browser, origin, mobile, true, checkRoomMenu);
     await checkPage(browser, origin, desktop, false, checkSoloFeedback);
+    await checkPage(browser, origin, laptop, false, page => checkClassicSolo(page, () => checkLayout(page, laptop)));
+    await checkPage(browser, origin, mobile, true, page => checkClassicRoom(page, () => checkLayout(page, mobile)));
+    for (const viewport of [mobile, landscape, ...tablets]) {
+      await checkPage(browser, origin, viewport, true, async page => {
+        await checkClassicCoop(page, viewport, () => checkLayout(page, viewport));
+        if (viewport === landscape) await checkCanvasResize(page, ".local/ironwood-classic-safe-landscape.png");
+      });
+    }
     await checkPage(browser, origin, landscape, true, async page => {
       await checkLocalBuffs(page);
       await checkLayout(page, landscape);
@@ -318,7 +328,7 @@ try {
     for (const viewport of [mobile, landscape, ...tablets]) {
       await checkPage(browser, origin, viewport, true, page => checkMobile(page, viewport));
     }
-    console.log("Desktop keyboard, four touch viewports, safe areas, lives, outcomes and shield feedback passed.");
+    console.log("Desktop keyboard, four touch viewports, safe areas, classic and legacy defense, and PvP feedback passed.");
   } finally {
     await server.close();
   }

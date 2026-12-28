@@ -12,6 +12,8 @@ const ARMOR = {
   p3: [0x3b602e, 0x7d9f49, 0xa6c46a, 0xc6e389],
   p4: [0x554268, 0x816ca6, 0xac93d0, 0xd8b7f0],
   enemy: [0x73322b, 0xac4e3c, 0xd56c52, 0xf29b77],
+  carrier: [0x732538, 0xbd343e, 0xef5a52, 0xff9590],
+  "carrier-lit": [0x9e212b, 0xef4543, 0xff8272, 0xffe6bb],
 } satisfies Record<string, Color>;
 
 const GLYPHS: Record<string, readonly number[]> = {
@@ -33,11 +35,11 @@ const PICKUP_ART: Record<PickupKind, { light: number; shade: number; rows: reado
   star: { light: 0xffe078, shade: 0xe4963e, rows: [16, 16, 56, 511, 254, 124, 124, 238, 198] },
   armor: { light: 0xbdeff5, shade: 0x5cb8cd, rows: [124, 254, 455, 471, 471, 455, 238, 124, 56] },
   rapid: { light: 0xf0dfaa, shade: 0xa88afa, rows: [30, 60, 120, 252, 126, 30, 60, 48, 32] },
-  helmet: { light: 0xb4dc9d, shade: 0x6a9d6b, rows: [56, 124, 254, 254, 511, 511, 199, 195, 66] },
-  shovel: { light: 0xe9d6b1, shade: 0xb49b77, rows: [6, 9, 14, 24, 48, 232, 464, 480, 448] },
-  grenade: { light: 0xffbc87, shade: 0xc46b48, rows: [28, 24, 60, 126, 254, 222, 254, 124, 56] },
+  helmet: { light: 0xb4dc9d, shade: 0x6a9d6b, rows: [56, 124, 254, 254, 511, 511, 231, 195, 195] },
+  shovel: { light: 0xe9d6b1, shade: 0xb49b77, rows: [6, 9, 14, 24, 48, 232, 480, 448, 384] },
+  grenade: { light: 0xffbc87, shade: 0xc46b48, rows: [28, 20, 24, 126, 254, 222, 254, 124, 56] },
   clock: { light: 0xb6ebed, shade: 0x64a5c4, rows: [56, 198, 273, 273, 285, 257, 257, 198, 56] },
-  life: { light: 0xffb1bb, shade: 0xda6f87, rows: [0, 56, 56, 254, 254, 254, 56, 56, 0] },
+  life: { light: 0xffb1bb, shade: 0xda6f87, rows: [16, 16, 214, 254, 511, 511, 254, 198, 198] },
 };
 
 export function pickupColor(kind: PickupKind): number {
@@ -45,11 +47,26 @@ export function pickupColor(kind: PickupKind): number {
 }
 
 export function drawPickupIcon(ink: Ink, kind: PickupKind, x: number, y: number, pixel = 2): void {
+  paintPickupPixels(kind, (color, column, row) => {
+    box(ink, color, x + (column - 4) * pixel, y + (row - 4) * pixel, pixel, pixel);
+  });
+}
+
+export function drawPickupLegend(canvas: HTMLCanvasElement, kind: PickupKind): void {
+  const ink = canvas.getContext("2d");
+  if (!ink) return;
+  paintPickupPixels(kind, (color, column, row) => {
+    ink.fillStyle = "#" + color.toString(16).padStart(6, "0");
+    ink.fillRect(column, row, 1, 1);
+  });
+}
+
+function paintPickupPixels(kind: PickupKind, paint: (color: number, column: number, row: number) => void): void {
   const { light, shade, rows } = PICKUP_ART[kind];
   rows.forEach((mask, row) => {
-    ink.fillStyle(row < 4 ? light : shade);
+    const color = row < 4 ? light : shade;
     for (let column = 0; column < 9; column++) {
-      if (mask & (256 >> column)) ink.fillRect(x + (column - 4) * pixel, y + (row - 4) * pixel, pixel, pixel);
+      if (mask & (256 >> column)) paint(color, column, row);
     }
   });
 }

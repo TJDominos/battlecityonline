@@ -318,3 +318,43 @@ kbd[data-held] { color: var(--ink); background: var(--amber); }
     font-size: .66rem;
   }
 }
+
+#defense-timers { color: var(--cyan); }
+#classic-help {
+  flex: none;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--amber);
+  font-weight: 700;
+  font-size: .78rem;
+  line-height: 1.3;
+}
+#classic-guide {
+  max-width: 560px;
+  margin: 12px auto 0;
+  scroll-margin-block: 4px;
+  color: var(--dim);
+  font-size: .84rem;
+  line-height: 1.3;
+}
+#classic-guide header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#classic-guide-close { width: auto; flex: none; }
+#classic-guide p, #classic-guide ul { margin: 7px 0; }
+#classic-guide ul { display: grid; gap: 5px; padding: 0; list-style: none; }
+#classic-guide li { display: flex; align-items: flex-start; gap: 8px; }
+#classic-guide canvas { width: 18px; height: 18px; flex: none; image-rendering: pixelated; }
+#classic-guide b { color: #eeece0; }
+
+@media (pointer: coarse) and (orientation: portrait) {
+  .help:has(#classic-help:not([hidden])) { display: flex; align-items: center; gap: 8px; }
+  .cabinet:has(#classic-help:not([hidden])) .station { gap: 6px; }
+  .cabinet:has(#classic-help:not([hidden])) .hud { margin-top: 5px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .cabinet:has(#classic-help:not([hidden])) .station:has(.touch:not([hidden])) { --field-reserve: 212px; }
+}
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .cabinet:has(#classic-help:not([hidden])) .field { --field-reserve: 172px; }
+  .cabinet:has(#classic-help:not([hidden])) .station:has(.touch:not([hidden])) { --field-reserve: 192px; }
+}

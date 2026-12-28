@@ -1,24 +1,32 @@
 import Phaser from "phaser";
 import { DELTA as VECTORS } from "./arena.js";
 import { groundKey, makeTextures, surfaceKey } from "./art.js";
-import { drawPickup, drawTankFeedback, MuzzleFlashes } from "./feedback.js";
+import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, projectileSpeed } from "./classic.js";
+import { drawEnemyFeedback, drawPickup, drawTankFeedback, MuzzleFlashes } from "./feedback.js";
 import { COLS, HZ, ROWS, TILE } from "./model.js";
 import type { Bullet, Direction, Effect, Mode, Seat, State, Tank } from "./model.js";
 
 import { isVersus, teamFor } from "./modes.js";
 
 const FRAME_MS = 1000 / HZ;
+const CARRIER_FLASH_MS = 250;
 const ROTATION: Record<Direction, number> = { up: 0, right: 90, down: 180, left: 270 };
 const PARTICLES = [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]] as const;
 
-function drawBullet(ink: Phaser.GameObjects.Graphics, bullet: Bullet): void {
+function drawBullet(ink: Phaser.GameObjects.Graphics, bullet: Bullet, classic: boolean): void {
   const [dx, dy] = VECTORS[bullet.dir];
-  const tailX = Math.round(bullet.x - dx * 4);
-  const tailY = Math.round(bullet.y - dy * 4);
+  const fast = classic && projectileSpeed(bullet) > BASE_PROJECTILE_SPEED;
+  const steel = classic && (bullet.level ?? 1) >= CLASSIC_LEVELS;
+  const trail = fast ? 8 : 0;
+  const tail = trail || 4;
+  const tailX = Math.round(bullet.x - dx * tail);
+  const tailY = Math.round(bullet.y - dy * tail);
   const x = Math.round(bullet.x);
   const y = Math.round(bullet.y);
-  ink.fillStyle(0xff8b44, .44).fillRect(tailX - 2, tailY - 2, 4, 4);
-  ink.fillStyle(0xffc963).fillRect(x - 2, y - 2, 5, 5);
+  ink.fillStyle(steel ? 0x8ee0ec : 0xff8b44, fast ? .8 : .44);
+  ink.fillRect(tailX - 2 - Math.max(0, -dx * trail), tailY - 2 - Math.max(0, -dy * trail),
+    4 + Math.abs(dx * trail), 4 + Math.abs(dy * trail));
+  ink.fillStyle(steel ? 0xb6ebed : 0xffc963).fillRect(x - 2, y - 2, 5, 5);
   ink.fillStyle(0xfff1d4).fillRect(x - 1, y - 1, 3, 3);
 }
 
@@ -65,6 +73,7 @@ class Arena extends Phaser.Scene {
   private cells: Cell[] = [];
   private tanks = new Map<string, TankSprite>();
   private readonly muzzles = new MuzzleFlashes();
+  private readonly reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   private drawnState?: State;
   private ink!: Phaser.GameObjects.Graphics;
   private elapsed = 0;
@@ -111,11 +120,12 @@ class Arena extends Phaser.Scene {
     this.drawnState = state;
     const tanks = [...state.players, ...state.enemies];
     this.paintTerrain(state, time);
-    this.paintArmor(tanks, state.mode);
+    const flash = this.reducedMotion.matches || Math.floor(time / CARRIER_FLASH_MS) % 2 === 0;
+    this.paintArmor(tanks, state.mode, state.classic !== undefined, flash);
     this.paintMarks(state);
     this.ink.clear();
     this.muzzles.paint(this.ink, tanks, time);
-    state.bullets.forEach(bullet => drawBullet(this.ink, bullet));
+    state.bullets.forEach(bullet => drawBullet(this.ink, bullet, state.classic !== undefined));
     state.effects.forEach(effect => drawBlast(this.ink, effect));
     state.pickups.forEach(pickup => drawPickup(this.marks, pickup, time));
   }
@@ -139,12 +149,13 @@ class Arena extends Phaser.Scene {
     this.muzzles.clear();
   }
 
-  private paintArmor(tanks: Tank[], mode: Mode): void {
+  private paintArmor(tanks: Tank[], mode: Mode, classic: boolean, flash: boolean): void {
     const active = new Set<string>();
     tanks.forEach(tank => {
       if (tank.lives <= 0) return;
       active.add(tank.id);
-      this.paintTank(tank, armorColor(mode, tank.id));
+      const color = classic && tank.carrier ? (flash ? "carrier-lit" : "carrier") : armorColor(mode, tank.id);
+      this.paintTank(tank, color);
     });
     for (const [id, sprite] of this.tanks) {
       if (active.has(id)) continue;
@@ -163,7 +174,16 @@ class Arena extends Phaser.Scene {
       const y = Math.round(sprite.y);
       if (tank.id === ownSeat) this.drawOwnMark(x, y);
       else if (ownSeat && teammate(state.mode, tank.id, ownSeat)) this.drawAllyMark(x, y);
-      drawTankFeedback(this.marks, tank, x, y);
+      drawTankFeedback(this.marks, tank, x, y, state.classic !== undefined);
+    }
+    if (state.classic) this.paintEnemyMarks(state.enemies, state.classic.freezeTicks > 0);
+  }
+
+  private paintEnemyMarks(enemies: readonly Tank[], frozen: boolean): void {
+    for (const tank of enemies) {
+      const sprite = this.tanks.get(tank.id)?.image;
+      if (!sprite) continue;
+      drawEnemyFeedback(this.marks, tank, Math.round(sprite.x), Math.round(sprite.y), frozen);
     }
   }
 

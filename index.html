@@ -48,6 +48,7 @@
         <div id="loadout" aria-label="Tank upgrades" hidden>
           <span id="loadout-primary"></span>
           <span id="loadout-secondary" class="cyan" hidden></span>
+          <span id="defense-timers" hidden></span>
         </div>
       </section>
 
@@ -87,9 +88,24 @@
             <span><b>▣</b> One-hit armor</span>
             <span><b>ϟ</b> Rapid fire</span>
           </small>
+          <button id="classic-help" type="button" aria-expanded="false" aria-controls="classic-guide" hidden>Defense power-ups</button>
         </div>
       </aside>
     </div>
+    <section id="classic-guide" aria-label="Defense power-ups" hidden>
+      <header>
+        <p>Destroy a flashing red tank to reveal a power-up.</p>
+        <button id="classic-guide-close" class="mode" type="button">Close guide</button>
+      </header>
+      <ul>
+        <li><canvas width="9" height="9" data-pickup="star" aria-hidden="true"></canvas><span><b>Star.</b> Lv 2 fires faster shells, Lv 3 adds a second shell in flight, and Lv 4 breaks steel.</span></li>
+        <li><canvas width="9" height="9" data-pickup="helmet" aria-hidden="true"></canvas><span><b>Helmet.</b> Temporarily blocks hits on your tank.</span></li>
+        <li><canvas width="9" height="9" data-pickup="shovel" aria-hidden="true"></canvas><span><b>Shovel.</b> Temporarily reinforces the base walls with steel.</span></li>
+        <li><canvas width="9" height="9" data-pickup="grenade" aria-hidden="true"></canvas><span><b>Grenade.</b> Clears the enemy tanks on the field.</span></li>
+        <li><canvas width="9" height="9" data-pickup="clock" aria-hidden="true"></canvas><span><b>Clock.</b> Temporarily freezes enemy tanks and delays reinforcements.</span></li>
+        <li><canvas width="9" height="9" data-pickup="life" aria-hidden="true"></canvas><span><b>Extra life.</b> Adds one life to your tank.</span></li>
+      </ul>
+    </section>
   </main>
 
   <template id="touch-pad">

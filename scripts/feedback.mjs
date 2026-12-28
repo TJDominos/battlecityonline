@@ -123,7 +123,7 @@ export async function checkSoloFeedback(page) {
   await page.locator("#solo").click();
   const loadout = page.locator("#loadout");
   await page.evaluate(() => {
-    window.viewportFixture = { enemies: [], players: [{ level: 2, lives: 1, starShieldTicks: 57 }] };
+    window.viewportFixture = { classic: undefined, enemies: [], players: [{ level: 2, lives: 1, starShieldTicks: 57 }] };
   });
   await expect(loadout).toContainText("Amber Lv 2 · Armor off · Star shield 2.9s");
   await expect(page.locator("#p1-lives")).toHaveText("1/3");
@@ -135,13 +135,13 @@ export async function checkSoloFeedback(page) {
   await expect(loadout).not.toContainText("Star shield");
   await expect.poll(() => starOutline(page, 144, 400)).toBeNull();
   await page.evaluate(() => {
-    window.viewportFixture = { phase: "lost", score: 600, remaining: 5, players: [{ lives: 0 }] };
+    window.viewportFixture = { classic: undefined, phase: "lost", score: 600, remaining: 5, players: [{ lives: 0 }] };
   });
   await checkDefenseOutcome(page, "You ran out of lives.", "Base secure", "0/3");
   await page.screenshot({ path: ".local/ironwood-solo-no-lives.png" });
   await page.evaluate(() => {
     window.viewportFixture = {
-      phase: "lost", baseAlive: false, score: 600, enemies: [], remaining: 5, players: [{ lives: 0 }],
+      classic: undefined, phase: "lost", baseAlive: false, score: 600, enemies: [], remaining: 5, players: [{ lives: 0 }],
     };
   });
   await page.locator("#restart").click();
@@ -151,7 +151,7 @@ export async function checkSoloFeedback(page) {
 export async function checkLocalBuffs(page) {
   await page.locator("#coop").tap();
   await page.evaluate(() => {
-    window.viewportFixture = { enemies: [], players: [
+    window.viewportFixture = { classic: undefined, enemies: [], players: [
       { level: 3, armor: true, starShieldTicks: 60, rapidTicks: 120 },
       { level: 2, armor: true, starShieldTicks: 34, rapidTicks: 70 },
     ] };

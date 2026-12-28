@@ -1,5 +1,6 @@
 import type Phaser from "phaser";
 import { DELTA } from "./arena.js";
+import { CLASSIC_LEVELS } from "./classic.js";
 import { drawPickupIcon, pickupColor } from "./art.js";
 import { MAX_PICKUP_TICKS, MAX_TANK_LEVEL } from "./model.js";
 import type { Direction, Pickup, PickupKind, Tank } from "./model.js";
@@ -16,7 +17,24 @@ export function drawPickup(ink: Ink, pickup: Pickup, time: number): void {
   drawPickupIcon(ink, pickup.kind, x, y);
 }
 
-export function drawTankFeedback(ink: Ink, tank: Tank, x: number, y: number): void {
+export function drawTankFeedback(ink: Ink, tank: Tank, x: number, y: number, classic: boolean): void {
+  if (classic) {
+    if (tank.helmetTicks) drawHelmet(ink, x, y);
+  } else {
+    drawLegacyTank(ink, tank, x, y);
+  }
+  const level = Math.min(tank.level ?? 1, classic ? CLASSIC_LEVELS : MAX_TANK_LEVEL);
+  if (level > 1) drawLevel(ink, level, x, y);
+  if (tank.pickupKind && tank.pickupTicks) drawCollected(ink, tank.pickupKind, tank.pickupTicks, x, y);
+}
+
+function drawLevel(ink: Ink, level: number, x: number, y: number): void {
+  ink.fillStyle(0x1b2118).fillRect(x - 17, y - 8, 4, level * 4 + 1);
+  ink.fillStyle(0xffdc75);
+  for (let pip = 0; pip < level; pip++) ink.fillRect(x - 16, y - 7 + pip * 4, 2, 3);
+}
+
+function drawLegacyTank(ink: Ink, tank: Tank, x: number, y: number): void {
   if (tank.starShieldTicks && tank.lives > 0) {
     const color = pickupColor("star");
     ink.fillStyle(color, .12).fillRect(x - 17, y - 17, 34, 34);
@@ -24,16 +42,25 @@ export function drawTankFeedback(ink: Ink, tank: Tank, x: number, y: number): vo
   }
   if (tank.shieldTicks) ink.lineStyle(1, 0xd3ebe1, .85).strokeRect(x - 13, y - 13, 26, 26);
   if (tank.armor) drawArmor(ink, x, y);
-  const level = Math.min(tank.level ?? 1, MAX_TANK_LEVEL);
-  if (level > 1) {
-    ink.fillStyle(0x1b2118).fillRect(x - 17, y - 8, 4, level * 4 + 1);
-    ink.fillStyle(0xffdc75);
-    for (let pip = 0; pip < level; pip++) ink.fillRect(x - 16, y - 7 + pip * 4, 2, 3);
+  if ((tank.rapidTicks ?? 0) > 0) ink.fillStyle(pickupColor("rapid")).fillRect(x + 13, y - 4, 2, 8);
+}
+
+function drawHelmet(ink: Ink, x: number, y: number): void {
+  const color = pickupColor("helmet");
+  ink.fillStyle(color, .16).fillCircle(x, y, 19);
+  ink.lineStyle(2, color).strokeCircle(x, y, 19);
+}
+
+export function drawEnemyFeedback(ink: Ink, tank: Tank, x: number, y: number, frozen: boolean): void {
+  if (frozen) {
+    ink.fillStyle(pickupColor("clock")).fillRect(x - 10, y + 13, 5, 2).fillRect(x + 5, y + 13, 5, 2);
+    ink.fillRect(x - 7, y + 10, 2, 5).fillRect(x + 5, y + 10, 2, 5);
   }
-  if ((tank.rapidTicks ?? 0) > 0) {
-    ink.fillStyle(pickupColor("rapid")).fillRect(x + 13, y - 4, 2, 8);
+  if (tank.carrier) {
+    const top = Math.max(1, y - 20);
+    ink.fillStyle(0x511e25).fillRect(x - 5, top, 10, 6);
+    ink.fillStyle(0xffb4aa).fillRect(x - 3, top + 2, 6, 2);
   }
-  if (tank.pickupKind && tank.pickupTicks) drawCollected(ink, tank.pickupKind, tank.pickupTicks, x, y);
 }
 
 function drawArmor(ink: Ink, x: number, y: number): void {
