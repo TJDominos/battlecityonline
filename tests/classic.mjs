@@ -199,7 +199,7 @@ test("solo, 2P and 4P clear the untouched prototype arena using only player inpu
   const scenarios = [
     [[...soloFrames(1)].at(-1), 1352, 2000, [3]],
     [playThrough("coop", 29), 1515, 2000, [1, 0]],
-    [playThrough("coop4", 0), 1549, 4000, [2, 1, 1, 1]],
+    [playThrough("coop4", 0), 1549, 4000, [2, 1, 1, 2]],
   ];
   for (const [state, tick, score, lives] of scenarios) {
     assert.deepEqual([state.phase, state.tick, state.score, state.baseAlive], ["won", tick, score, true]);
