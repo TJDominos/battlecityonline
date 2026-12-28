@@ -67,7 +67,7 @@ function playVersus(mode, pause = 0, seed = 1) {
 
 function playDefense(mode, stage, pause = 0, moveTicks = PATROL_INTERVAL) {
   const battle = fixture(mode, stage);
-  assert.equal(battle.state.remaining + battle.state.enemies.length, defenseCount(mode));
+  assert.equal(battle.state.remaining + battle.state.enemies.length, defenseCount(mode, stage));
   battle.tick();
   if (pause) battle.pause(pause);
   for (let tick = 0; tick < LONG_HOLD && battle.state.phase === "playing"; tick++) {

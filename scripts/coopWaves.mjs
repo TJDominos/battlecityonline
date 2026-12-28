@@ -229,7 +229,7 @@ function driveStage(stage, seed, choices) {
 for (const [stage, seed, choices, tick, score, outcome] of [
   [1, 1, 0, 1549, 4000, "clear"],
   [18, 4, 35, 2757, 7400, "lost"],
-  [35, 8, 127, 2017, 7500, "lost"],
+  [35, 8, 127, 1798, 6000, "lost"],
 ]) {
   test(`Stage ${stage} produces the same scored end state twice from legal four-player inputs`, () => {
     const first = driveStage(stage, seed, choices);

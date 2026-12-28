@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canSpawn, center, makeTank, writeCell } from "../.local/tests/arena.js";
-import { CARRIER_NUMBERS, FREEZE_TICKS, defenseCount } from "../.local/tests/classic.js";
+import { FREEZE_TICKS, defenseCount, isCarrier } from "../.local/tests/classic.js";
 import { isShovelCell } from "../.local/tests/classicItems.js";
 import { POINTS_PER_ENEMY } from "../.local/tests/defense.js";
 import { COLS, MAX_SQUAD_PICKUPS, ROWS, TILE } from "../.local/tests/model.js";
@@ -10,6 +10,8 @@ import { createCampaign, createState, step } from "../.local/tests/simulation.js
 import { STAGE_BREAK_TICKS } from "../.local/tests/stages.js";
 import { wait } from "../tests/fixtures.js";
 
+const SQUAD_CARRIERS = [4, 9, 14, 19];
+
 function quietBattle(state = createState("coop4", 24)) {
   state.enemies = [];
   state.classic.freezeTicks = FREEZE_TICKS;
@@ -17,6 +19,7 @@ function quietBattle(state = createState("coop4", 24)) {
 }
 
 function carrierShot(state, number) {
+  assert.equal(isCarrier(state.mode, number), true);
   const enemy = { ...makeTank(`e${number}`, center(0), center(1), "down", 1), carrier: true };
   state.enemies.push(enemy);
   state.classic.spawned = number;
@@ -34,7 +37,7 @@ function assertNoQueue(state) {
 }
 
 function filledBattle(state = quietBattle()) {
-  for (const number of CARRIER_NUMBERS.slice(0, MAX_SQUAD_PICKUPS)) {
+  for (const number of SQUAD_CARRIERS.slice(0, MAX_SQUAD_PICKUPS)) {
     const prepared = carrierShot(state, number);
     const copy = structuredClone(prepared);
     state = step(prepared, {});
@@ -47,8 +50,7 @@ function filledBattle(state = quietBattle()) {
 }
 
 function queueFourth(state) {
-  // The slice's base has three carriers. Insert one more marked target to exercise capacity.
-  const number = CARRIER_NUMBERS[MAX_SQUAD_PICKUPS - 1] + 1;
+  const number = SQUAD_CARRIERS[MAX_SQUAD_PICKUPS];
   const waiting = step(carrierShot(state, number), {});
   assert.equal(waiting.pickups.length, MAX_SQUAD_PICKUPS);
   assert.equal(waiting.classic.pendingDrops, 1);
@@ -105,7 +107,7 @@ test("lack of reachable space retains the queue until a legal cell opens", () =>
   for (const player of state.players) writeCell(state.tiles, Math.floor(player.x / TILE), ROWS - 1, ".");
   writeCell(state.tiles, 0, 0, ".");
   writeCell(state.tiles, 0, 1, ".");
-  const queued = step(carrierShot(state, CARRIER_NUMBERS[0]), {});
+  const queued = step(carrierShot(state, SQUAD_CARRIERS[0]), {});
   assert.equal(queued.classic.pendingDrops, 1);
   assert.deepEqual(queued.pickups, []);
   assert.equal(queued.seed, state.seed);
@@ -123,7 +125,7 @@ test("lack of reachable space retains the queue until a legal cell opens", () =>
 
 test("a simultaneous grenade grant takes precedence and never creates a carrier drop", () => {
   const state = createState("coop4");
-  carrierShot(state, CARRIER_NUMBERS[0]);
+  carrierShot(state, SQUAD_CARRIERS[0]);
   state.bullets = [];
   const [first, second] = state.players;
   state.pickups = [pickupAt(first, "grenade"), pickupAt(second, "star")];
