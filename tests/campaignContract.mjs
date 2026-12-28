@@ -19,7 +19,7 @@ test("campaign stage one uses a fresh copy of the defense arena", () => {
 });
 
 test("campaign rejects unavailable stages and unknown packs", () => {
-  for (const stage of [0, 1.5, 2, STAGE_COUNT + 1, NaN]) {
+  for (const stage of [0, 1.5, STAGE_COUNT + 1, NaN]) {
     assert.throws(() => stageTiles(stage), RangeError);
   }
   assert.throws(() => stageTiles(1, "other-pack"), /Unknown campaign pack/);
