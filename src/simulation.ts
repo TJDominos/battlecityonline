@@ -1,0 +1,65 @@
+import { ROWS } from "./model.js";
+import type { Input, Mode, State, Tank } from "./model.js";
+import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, center, makeTank, moveTank } from "./arena.js";
+import { advanceEnemies } from "./ai.js";
+import { advanceCombat, fire } from "./combat.js";
+
+const PLAYER_SPEED = 3;
+const PLAYER_COOLDOWN = 9;
+
+function newPlayer(id: string, column: number): Tank {
+  return makeTank(id, center(column), center(ROWS - 1), "up", 3);
+}
+
+export function createState(mode: Mode): State {
+  const coop = mode === "coop";
+  const enemies = (coop ? ENEMY_COLUMNS : [ENEMY_COLUMNS[0], ENEMY_COLUMNS[2]])
+    .map((column, index) => makeTank(`e${index + 1}`, center(column), center(0), "down", 1, 20));
+  return {
+    tick: 0,
+    mode,
+    phase: "playing",
+    score: 0,
+    tiles: [...MAP],
+    players: coop ? [newPlayer("p1", PLAYER_COLUMNS[0]), newPlayer("p2", PLAYER_COLUMNS[1])]
+      : [newPlayer("p1", PLAYER_COLUMNS[0])],
+    enemies,
+    bullets: [],
+    effects: [],
+    baseAlive: true,
+    remaining: coop ? 13 : 9,
+  };
+}
+
+function advancePlayer(state: State, player: Tank, input?: Input): void {
+  if (player.lives === 0 || !input || input.seq <= player.lastSeq) return;
+  player.lastSeq = input.seq;
+  if (input.dir) moveTank(state, player, input.dir, PLAYER_SPEED);
+  const newTap = input.fireSeq > player.lastFireSeq;
+  if ((input.fire || newTap) && fire(state, player, PLAYER_COOLDOWN) && newTap) {
+    player.lastFireSeq = input.fireSeq;
+  }
+}
+
+function nextTank(tank: Tank): Tank {
+  return { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
+}
+
+export function step(state: State, inputs: Readonly<Record<string, Input>>): State {
+  if (state.phase !== "playing") return state;
+  const next: State = {
+    ...state,
+    tick: state.tick + 1,
+    tiles: [...state.tiles],
+    players: state.players.map(nextTank),
+    enemies: state.enemies.map(nextTank),
+    bullets: state.bullets.map(bullet => ({ ...bullet })),
+    effects: state.effects.filter(effect => effect.ttl > 1).map(effect => ({ ...effect, ttl: effect.ttl - 1 })),
+  };
+  for (const player of next.players) advancePlayer(next, player, inputs[player.id]);
+  advanceEnemies(next);
+  advanceCombat(next);
+  if (!next.baseAlive || next.players.every(player => player.lives === 0)) next.phase = "lost";
+  else if (next.enemies.length === 0 && next.remaining === 0) next.phase = "won";
+  return next;
+}

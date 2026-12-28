@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#161b1a" />
+  <title>Ironwood</title>
+</head>
+<body>
+  <main class="cabinet" data-mode="menu" data-phase="playing">
+    <header class="masthead">
+      <div class="brand">
+        <span class="emblem" aria-hidden="true"><i></i></span>
+        <h1 aria-label="Ironwood"><canvas id="wordmark" width="50" height="7" aria-hidden="true"></canvas></h1>
+      </div>
+      <span class="masthead-label">Tank defense</span>
+    </header>
+
+    <div class="station">
+      <section class="field" aria-label="Battlefield">
+        <div class="field-top">
+          <span><i class="signal" aria-hidden="true"></i> Ironwood Depot</span>
+          <span id="base-status">Base secure</span>
+        </div>
+        <div class="frame">
+          <div id="arena" aria-label="Ironwood tank arena"></div>
+        </div>
+        <div class="hud" aria-label="Battle statistics">
+          <div><span>Score</span><strong id="score">0000</strong></div>
+          <div><span>Enemies</span><strong id="enemies">00</strong></div>
+          <div class="amber"><span>Amber</span><strong id="p1-lives">3</strong></div>
+          <div class="cyan"><span>Cyan</span><strong id="p2-lives">3</strong></div>
+        </div>
+      </section>
+
+      <aside class="panel" aria-label="Game controls">
+        <div class="briefing">
+          <h2 id="mission-title" aria-live="polite">Defend the depot</h2>
+          <p id="mission-text">Keep your base intact and clear the enemy armor.</p>
+        </div>
+        <div id="mode-buttons">
+          <button id="solo" class="mode primary" type="button">Solo <span aria-hidden="true">›</span></button>
+          <button id="coop" class="mode" type="button">Local co-op <span aria-hidden="true">›</span></button>
+          <button id="room" class="mode" type="button">Room co-op <span aria-hidden="true">›</span></button>
+        </div>
+        <div id="match-buttons" hidden>
+          <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>
+          <button id="menu" class="mode" type="button">Back to menu <span aria-hidden="true">›</span></button>
+        </div>
+        <p id="room-status" role="status" hidden></p>
+        <div id="touch-controls" class="touch" aria-label="Touch controls" hidden></div>
+        <div class="help">
+          <p><span class="amber">Amber</span> <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> <kbd>Space</kbd></p>
+          <p><span class="cyan">Cyan</span> <kbd>↑</kbd><kbd>←</kbd><kbd>↓</kbd><kbd>→</kbd> <kbd>Enter</kbd></p>
+          <small>Solo and room players can steer with either set of keys.</small>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <template id="touch-pad">
+    <div class="touch-pad" role="group">
+      <div class="dpad">
+        <button class="north" data-action="up" type="button" aria-label="Move up">↑</button>
+        <button class="west" data-action="left" type="button" aria-label="Move left">←</button>
+        <button class="south" data-action="down" type="button" aria-label="Move down">↓</button>
+        <button class="east" data-action="right" type="button" aria-label="Move right">→</button>
+      </div>
+      <button class="fire" data-action="fire" type="button" aria-label="Fire">Fire</button>
+    </div>
+  </template>
+  <script type="module" src="./src/main.ts"></script>
+</body>
+</html>

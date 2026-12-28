@@ -1,0 +1,33 @@
+{
+  "name": "ironwood",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "node scripts/prepare-sdk.mjs && vite",
+    "lint": "node scripts/prepare-sdk.mjs && tsc --noEmit",
+    "build": "node scripts/prepare-sdk.mjs && vite build",
+    "test": "tsc --module NodeNext --target ES2022 --strict --skipLibCheck --outDir .local/tests src/simulation.ts && node --test tests/*.mjs",
+    "sdk:prepare": "node scripts/prepare-sdk.mjs",
+    "server:build": "node scripts/prepare-sdk.mjs && tsc --noEmit false --outDir .local/host",
+    "server": "npm run server:build && node .local/host/server/entry.js",
+    "room": "node server/local.mjs"
+  },
+  "dependencies": {
+    "phaser": "3.90.0",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "vite": "6.4.6",
+    "@playwright/test": "1.65.1",
+    "@types/node": "22.20.5"
+  },
+  "imports": {
+    "#browser-sdk": "./.local/sdk/browser/dist/index.js",
+    "#server-sdk": "./.local/sdk/server/node/dist/index.js"
+  }
+}
