@@ -1,20 +1,22 @@
 import { once } from "node:events";
 import { LocalRoomGateway } from "./gateway.mjs";
+import { OpenRoomGateway } from "./openGateway.mjs";
 
 export const host = "127.0.0.1";
 export const gameId = "ironwood-local";
+const openIdleGraceMs = 20_000;
 
 function closeServer(server) {
   return new Promise(resolve => server.close(resolve));
 }
 
-async function startBackend(entry, mode) {
+async function startBackend(start) {
   const previous = process.env.RANDSEED_GAME_ID;
   if (previous && previous !== gameId) throw new Error("Clear RANDSEED_GAME_ID before starting the local fixture.");
   const server = (() => {
     try {
       process.env.RANDSEED_GAME_ID = gameId;
-      return entry.startGameServer(0, host, mode);
+      return start(0, host);
     } finally {
       if (previous === undefined) delete process.env.RANDSEED_GAME_ID;
       else process.env.RANDSEED_GAME_ID = previous;
@@ -43,20 +45,15 @@ function tickClock(gateway) {
   };
 }
 
-async function startMode(entry, mode) {
-  const { maxPlayers: capacity, tickRateHz } = await entry.roomGame(mode).manifest();
-  const prefix = mode === "coop" ? "" : `/rooms/${mode}`;
-  const backend = await startBackend(entry, mode);
+async function startGateway(start, createGateway, prefix) {
+  const backend = await startBackend(start);
   const backendOrigin = `http://${host}:${backend.address().port}`;
-  const gateway = new LocalRoomGateway({
-    gameId, capacity, tickRateHz, mode, cookiePath: prefix + "/", validateInput: entry.isBattleInput,
-    async invoke(path, body) {
-      const response = await fetch(backendOrigin + path, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
-      });
-      if (!response.ok) throw new Error(`RandSeed Server SDK rejected ${path} with HTTP ${response.status}.`);
-      return response.json();
-    },
+  const gateway = createGateway(async (path, body) => {
+    const response = await fetch(backendOrigin + path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`RandSeed Server SDK rejected ${path} with HTTP ${response.status}.`);
+    return response.json();
   });
   try {
     gateway.server.listen(0, host);
@@ -69,8 +66,28 @@ async function startMode(entry, mode) {
   const target = `http://${host}:${gateway.server.address().port}`;
   return { prefix, target, gateway, async close() {
     await stop();
-    await Promise.all([gateway.close(), closeServer(backend)]);
+    try {
+      await gateway.close();
+    } finally {
+      await closeServer(backend);
+    }
   } };
+}
+
+async function startMode(entry, mode) {
+  const { maxPlayers: capacity, tickRateHz } = await entry.roomGame(mode).manifest();
+  const prefix = mode === "coop" ? "" : `/rooms/${mode}`;
+  return startGateway((port, host) => entry.startGameServer(port, host, mode),
+    invoke => new LocalRoomGateway({
+      gameId, capacity, tickRateHz, invoke, mode, cookiePath: prefix + "/", validateInput: entry.isBattleInput,
+    }), prefix);
+}
+
+export async function startOpenMode(entry) {
+  const { maxPlayers: capacity, tickRateHz } = await entry.openGame().manifest();
+  return startGateway(entry.startOpenGameServer, invoke => new OpenRoomGateway({
+    gameId, capacity, tickRateHz, invoke, idleGraceMs: openIdleGraceMs, validateInput: entry.isLobbyInput,
+  }), "");
 }
 
 export async function startModes(entry) {

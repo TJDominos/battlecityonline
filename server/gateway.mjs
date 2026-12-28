@@ -9,7 +9,7 @@ const maxLocalSessions = 128;
 const wireLimit = 64 * 1024;
 const socketTickWindow = 120;
 
-function send(response, status, data, code) {
+export function send(response, status, data, code) {
   response.writeHead(status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
   response.end(JSON.stringify(code ? { success: false, code, error: data } : { success: true, data }));
 }
@@ -23,6 +23,71 @@ async function read(request) {
     chunks.push(chunk);
   }
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+}
+
+export async function emptyMatchRequest(request) {
+  const body = await read(request);
+  return body && typeof body === "object" && !Array.isArray(body) && !Object.keys(body).length;
+}
+
+export function cookieValue(request, name) {
+  return request.headers.cookie?.split(";").map(cookie => cookie.trim())
+    .find(cookie => cookie.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
+export function allowedOrigin(expected, actual) {
+  return Boolean(expected) && (actual === expected || actual === expected.replace("127.0.0.1", "localhost"));
+}
+
+export function requestPath(request) {
+  try {
+    return new URL(request.url, "http://127.0.0.1").pathname;
+  } catch {
+    return "";
+  }
+}
+
+export function createRoomTransport(gateway) {
+  const ws = new WebSocketServer({ noServer: true, maxPayload: wireLimit });
+  const server = createServer((request, response) => {
+    void gateway.handle(request, response).catch(error => {
+      if (response.headersSent) response.destroy();
+      else if (error instanceof SyntaxError || error instanceof RangeError) {
+        send(response, 400, "Send bounded JSON.", "INVALID_INPUT");
+      } else {
+        send(response, 503, "The local room host could not process the request.", "ROOM_UNAVAILABLE");
+      }
+    });
+  });
+  server.on("upgrade", (request, socket, head) => gateway.upgrade(request, socket, head));
+  return { ws, server };
+}
+
+export async function closeRoomTransport({ ws, server }) {
+  for (const socket of ws.clients) socket.terminate();
+  await Promise.all([
+    new Promise(resolve => ws.close(resolve)),
+    new Promise(resolve => server.close(resolve)),
+  ]);
+}
+
+export const ROOM_PING = Symbol("room ping");
+
+export function readInputFrame(socket, raw, binary) {
+  let frame;
+  try {
+    if (!binary) frame = JSON.parse(raw.toString());
+  } catch {
+    // Invalid input is reported without changing simulation state.
+  }
+  if (frame?.type !== "ping") return frame;
+  socket.send(JSON.stringify({ type: "pong" }));
+  return ROOM_PING;
+}
+
+export function validInputTick(expectedTick, tick) {
+  return Number.isSafeInteger(expectedTick)
+    && expectedTick >= Math.max(0, tick - socketTickWindow) && expectedTick <= tick;
 }
 
 export class LocalRoomGateway {
@@ -44,7 +109,6 @@ export class LocalRoomGateway {
   activated = false;
   failed = false;
   initialization;
-  ws = new WebSocketServer({ noServer: true, maxPayload: wireLimit });
 
   constructor({ gameId, capacity, tickRateHz, invoke, validateInput, mode = "coop", cookiePath = "/" }) {
     this.sessionName = mode === "coop" ? "ironwood-session" : `ironwood-session-${mode}`;
@@ -53,27 +117,15 @@ export class LocalRoomGateway {
     const versionId = mode === "coop" ? "local-v1" : `local-v1-${mode}`;
     this.scope = { gameId, environment: "local.public", versionId };
     Object.assign(this, { capacity, tickRateHz, invoke, validateInput });
-    this.server = createServer((request, response) => {
-      void this.handle(request, response).catch(error => {
-        if (error instanceof SyntaxError || error instanceof RangeError) {
-          send(response, 400, "Send bounded JSON.", "INVALID_INPUT");
-        } else if (!response.headersSent) {
-          send(response, 503, "The local room host could not process the request.", "ROOM_UNAVAILABLE");
-        } else {
-          response.destroy();
-        }
-      });
-    });
-    this.server.on("upgrade", (request, socket, head) => this.upgrade(request, socket, head));
+    Object.assign(this, createRoomTransport(this));
   }
 
   allowed(origin) {
-    return Boolean(this.origin) && (origin === this.origin || origin === this.origin.replace("127.0.0.1", "localhost"));
+    return allowedOrigin(this.origin, origin);
   }
 
   identify(request) {
-    const value = request.headers.cookie?.split(";").map(cookie => cookie.trim())
-      .find(cookie => cookie.startsWith(`${this.sessionName}=`))?.slice(this.sessionName.length + 1);
+    const value = cookieValue(request, this.sessionName);
     const session = this.sessions.get(value);
     if (session) session.lastUsed = Date.now();
     return session?.player;
@@ -157,7 +209,7 @@ export class LocalRoomGateway {
   }
 
   async handle(request, response) {
-    const path = new URL(request.url, "http://127.0.0.1").pathname;
+    const path = requestPath(request);
     if ((request.method === "POST" || request.headers.origin) && !this.allowed(request.headers.origin)) {
       return send(response, 403, "Use the local game page.", "FORBIDDEN");
     }
@@ -175,8 +227,7 @@ export class LocalRoomGateway {
   }
 
   async match(request, response, player) {
-    const body = await read(request);
-    if (!body || typeof body !== "object" || Array.isArray(body) || Object.keys(body).length) {
+    if (!await emptyMatchRequest(request)) {
       return send(response, 400, "The local room uses its fixed game configuration.", "INVALID_INPUT");
     }
     if (!this.eligible.has(player)) return send(response, 401, "Start a local room session first.", "UNAUTHORIZED");
@@ -210,7 +261,7 @@ export class LocalRoomGateway {
 
   upgrade(request, socket, head) {
     const player = this.identify(request);
-    const path = new URL(request.url, "http://127.0.0.1").pathname;
+    const path = requestPath(request);
     if (this.failed || !player || !this.state || !this.admitted.has(player)
       || path !== `/ws/room/${this.roomId}` || !this.allowed(request.headers.origin)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
@@ -241,23 +292,14 @@ export class LocalRoomGateway {
 
   receive(player, socket, raw, binary) {
     if (this.sockets.get(player) !== socket) return;
-    let frame;
-    try {
-      if (!binary) frame = JSON.parse(raw.toString());
-    } catch {
-      // Invalid input is reported below without changing simulation state.
-    }
-    if (frame?.type === "ping") {
-      socket.send(JSON.stringify({ type: "pong" }));
-      return;
-    }
+    const frame = readInputFrame(socket, raw, binary);
+    if (frame === ROOM_PING) return;
     if (frame?.type !== "input" || !this.validateInput(frame.data)) {
       socket.send(JSON.stringify({ type: "error", code: "INVALID_INPUT" }));
       return;
     }
     const { expectedTick, matchId, data } = frame;
-    if (this.gameResult.over || matchId !== this.matchId || !Number.isSafeInteger(expectedTick)
-      || expectedTick < Math.max(0, this.tick - socketTickWindow) || expectedTick > this.tick) {
+    if (this.gameResult.over || matchId !== this.matchId || !validInputTick(expectedTick, this.tick)) {
       socket.send(JSON.stringify({ type: "error", code: "ROOM_CONFLICT" }));
       return;
     }
@@ -293,11 +335,7 @@ export class LocalRoomGateway {
     this.sockets.get(player)?.terminate();
   }
 
-  async close() {
-    for (const socket of this.ws.clients) socket.terminate();
-    await Promise.all([
-      new Promise(resolve => this.ws.close(resolve)),
-      new Promise(resolve => this.server.close(resolve)),
-    ]);
+  close() {
+    return closeRoomTransport(this);
   }
 }
