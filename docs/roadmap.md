@@ -9,7 +9,7 @@
 ## Battle tuning and player integration
 
 - [x] Protected bases, mirrored flank attacks and equal routes to one random center pickup.
-- [x] Three tank levels, single-hit armor and six-second rapid fire in the shared simulation.
+- [x] Three tank levels, single-hit armor and six-second rapid fire in PvP.
 - [x] Phone and tablet layouts, two-thumb input and keyboard tap handling.
 - [x] Solo checkpoints, restore after reload, sound controls and fullscreen handling.
 - [x] Runtime SDK communication with a local test host and [control metadata](controls.json) for the game profile.
@@ -18,9 +18,17 @@
 
 - [x] Personal and team lives in defense modes, with unlimited respawns labeled in base battles.
 - [x] Defeat messages explain whether players ran out of lives, lost the depot or both.
-- [x] Stars shield the tank for three seconds even while firing. Solo saves preserve the countdown.
+- [x] Stars grant three seconds of protection in PvP and legacy Solo checkpoints.
+
+## Classic defense
+
+- [x] Fight 20 enemies solo or in pairs and 24 in four-player rooms. Enemy tanks 4, 11 and 18 carry drops.
+- [x] Upgrade through four levels with stars. Use a helmet, shovel, grenade, clock or extra life.
+- [x] Preserve classic timers and levels in new Solo saves and keep previous saves playable.
+- [x] Validate [authored stage files](local-stages.md) locally. The game still uses a single defense arena.
+- [ ] Add a campaign with stage progression.
+- [ ] Add a regional lobby, player presence and matchmaking.
+- [ ] Record match history and rank PvP wins. Co-op results do not award ranking points.
+- [ ] Validate hosted accounts and rooms on RandSeed Preview.
 
 The local test server supports one concurrent match per room mode.
-Automated playthroughs cover a four-player win and victories for both
-teams on the symmetric battle map. Hosted account and room validation
-still requires a RandSeed Preview deployment.
