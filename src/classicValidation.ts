@@ -1,0 +1,140 @@
+import { MAP, TANK_RADIUS, cellAt, center, passable } from "./arena.js";
+import { CARRIER_NUMBERS, defenseCount } from "./classic.js";
+import { isShovelCell } from "./classicItems.js";
+import { POINTS_PER_ENEMY, STARTING_LIVES, defenseLoss } from "./defense.js";
+import { COLS, ROWS, TILE } from "./model.js";
+import type { ClassicDefense, Mode, State, Tank } from "./model.js";
+import { PICKUP_LIFETIME } from "./pickups.js";
+
+export const STATE_KEYS = [
+  "tick", "seed", "mode", "phase", "score", "tiles", "players", "enemies",
+  "bullets", "effects", "pickups", "baseAlive", "remaining",
+];
+export const TANK_KEYS = ["id", "x", "y", "dir", "lives", "cooldown", "lastSeq", "lastFireSeq"];
+export const PLAYER_KEYS = [...TANK_KEYS, "level", "armor", "rapidTicks", "pickupKind", "pickupTicks"];
+export const MAX_TRANSIENTS = 256;
+
+const CLASSIC_KEYS = [...STATE_KEYS, "classic"];
+const CLASSIC_PLAYER_KEYS = [...PLAYER_KEYS, "helmetTicks"];
+const CLASSIC_ENEMY_KEYS = [...TANK_KEYS, "carrier"];
+const MAX_PLAYER_COOLDOWN = 14;
+const MAX_ENEMY_COOLDOWN = 50;
+const MAX_EFFECT_TICKS = 16;
+const CLASSIC_ENEMY_ID = /^e[1-9]\d?$/;
+const MAX_PLAYER_SHELLS = 2;
+
+interface Position {
+  x: number;
+  y: number;
+}
+
+export function allowedKeys(value: object, keys: readonly string[]): boolean {
+  return Object.keys(value).every(key => keys.includes(key));
+}
+
+export function denseArray(value: unknown, maximum: number): boolean {
+  if (!Array.isArray(value) || value.length > maximum) return false;
+  const keys = Object.keys(value);
+  return keys.length === value.length && keys.every((key, index) => key === String(index));
+}
+
+export function onField({ x, y }: Position, margin = 0): boolean {
+  return Number.isInteger(x) && x >= margin && x <= COLS * TILE - Math.max(1, margin)
+    && Number.isInteger(y) && y >= margin && y <= ROWS * TILE - Math.max(1, margin);
+}
+
+export function roomForTank(tiles: readonly string[], tank: Tank): boolean {
+  return onField(tank, TANK_RADIUS) && [-TANK_RADIUS, TANK_RADIUS - 1].every(dx =>
+    [-TANK_RADIUS, TANK_RADIUS - 1].every(dy => passable(cellAt(tiles, tank.x + dx, tank.y + dy))));
+}
+
+export function defensePhase(state: State): boolean {
+  if (defenseLoss(state)) return state.phase === "lost";
+  if (state.enemies.length === 0 && state.remaining === 0) return state.phase === "won";
+  return state.phase === "playing";
+}
+
+export function defenseTerrain(tiles: readonly string[], classic?: ClassicDefense): boolean {
+  return MAP.every((row, y) => [...row].every((original, x) => {
+    const tile = tiles[y][x];
+    if (classic && isShovelCell(x, y)) return tile === "." || tile === (classic.shovelTicks > 0 ? "X" : "#");
+    return tile === original || (tile === "." && (original === "#" || (classic !== undefined && original === "X")));
+  }));
+}
+
+export function defensePlayer(player: Tank): boolean {
+  return player.cooldown <= MAX_PLAYER_COOLDOWN && player.lastFireSeq >= 0 && player.level !== undefined
+    && player.armor !== undefined && player.rapidTicks !== undefined && player.pickupTicks !== undefined
+    && (player.pickupKind !== undefined) === (player.pickupTicks > 0);
+}
+
+export function defenseEnemy(enemy: Tank, tiles: readonly string[]): boolean {
+  return roomForTank(tiles, enemy) && enemy.lives === 1 && enemy.cooldown <= MAX_ENEMY_COOLDOWN
+    && enemy.lastSeq === -1 && enemy.lastFireSeq === 0;
+}
+
+export function defenseTransients(state: State): boolean {
+  return state.pickups.every(pickup => onField(pickup)
+    && pickup.ttl <= PICKUP_LIFETIME && allowedKeys(pickup, ["x", "y", "kind", "ttl"])
+    && passable(cellAt(state.tiles, pickup.x, pickup.y)))
+    && state.effects.every(effect => onField(effect)
+      && allowedKeys(effect, ["x", "y", "ttl"]) && effect.ttl > 0 && effect.ttl <= MAX_EFFECT_TICKS);
+}
+
+export function classicEnemyCapacity(mode: Mode): number {
+  return mode === "coop4" ? 4 : 3;
+}
+
+function enemyNumber(id: string, spawned: number): number {
+  if (!CLASSIC_ENEMY_ID.test(id)) return 0;
+  const number = Number(id.slice(1));
+  return number <= spawned ? number : 0;
+}
+
+function classicEnemies(state: State, spawned: number): boolean {
+  const ids = new Set(state.enemies.map(enemy => enemy.id));
+  return ids.size === state.enemies.length && state.enemies.every(enemy => {
+    const number = enemyNumber(enemy.id, spawned);
+    const carrier = CARRIER_NUMBERS.some(carrier => carrier === number) ? true : undefined;
+    return number > 0 && allowedKeys(enemy, CLASSIC_ENEMY_KEYS)
+      && enemy.carrier === carrier && defenseEnemy(enemy, state.tiles);
+  });
+}
+
+function classicPlayers(state: State, spawned: number): boolean {
+  const retiredCarriers = CARRIER_NUMBERS.filter(number => number <= spawned
+    && !state.enemies.some(enemy => enemy.id === `e${number}`)).length;
+  const totalLives = state.players.reduce((total, player) => total + player.lives, 0);
+  return totalLives <= state.players.length * STARTING_LIVES + retiredCarriers
+    && state.players.every(player => allowedKeys(player, CLASSIC_PLAYER_KEYS) && defensePlayer(player)
+      && player.lives <= STARTING_LIVES + retiredCarriers && player.armor === false && player.rapidTicks === 0
+      && (player.lives > 0 ? roomForTank(state.tiles, player) : onField(player, TANK_RADIUS)));
+}
+
+function classicProjectiles(state: State, spawned: number): boolean {
+  return state.bullets.every(bullet => {
+    if (!onField(bullet)) return false;
+    if (state.players.some(player => player.id === bullet.owner)) {
+      return bullet.level !== undefined && allowedKeys(bullet, ["x", "y", "dir", "owner", "level"]);
+    }
+    return enemyNumber(bullet.owner, spawned) > 0 && allowedKeys(bullet, ["x", "y", "dir", "owner"]);
+  }) && state.players.every(player => state.bullets.filter(bullet => bullet.owner === player.id).length <= MAX_PLAYER_SHELLS);
+}
+
+function classicPickups(state: State): boolean {
+  return state.pickups.every(({ x, y }) => {
+    const column = Math.floor(x / TILE);
+    const row = Math.floor(y / TILE);
+    return x === center(column) && y === center(row) && !isShovelCell(column, row);
+  });
+}
+
+export function classicDefense(state: State, classic: ClassicDefense): boolean {
+  const { spawned } = classic;
+  return allowedKeys(state, CLASSIC_KEYS) && spawned >= (state.mode === "solo" ? 2 : 3)
+    && spawned + state.remaining === defenseCount(state.mode)
+    && state.score === (spawned - state.enemies.length) * POINTS_PER_ENEMY
+    && defenseTerrain(state.tiles, classic) && defensePhase(state)
+    && classicEnemies(state, spawned) && classicPlayers(state, spawned)
+    && defenseTransients(state) && classicPickups(state) && classicProjectiles(state, spawned);
+}

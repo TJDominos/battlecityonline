@@ -34,7 +34,7 @@ function aimAndMove(state, tank, choice) {
   return metalInLane(state, tank, dir, 28) ? ["up", "right", "down", "left", null][choice % 5] : dir;
 }
 
-export function playThrough(mode, seed, initial = createState(mode)) {
+export function playThrough(mode, seed, initial = createState(mode), onFrame) {
   const nextRoute = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed;
@@ -49,6 +49,7 @@ export function playThrough(mode, seed, initial = createState(mode)) {
     }
     const inputs = state.players.map((tank, index) => [tank.id, intent(tick, aimAndMove(state, tank, choices[index]))]);
     state = step(state, Object.fromEntries(inputs));
+    onFrame?.(state);
   }
   return state;
 }

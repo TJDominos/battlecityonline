@@ -1,6 +1,10 @@
 import { DIRECTIONS } from "./arena.js";
-import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
-import type { Mode, State } from "./model.js";
+import { CLASSIC_LEVELS, FREEZE_TICKS, HELMET_TICKS, SHOVEL_TICKS, defenseCount } from "./classic.js";
+import { MAX_TRANSIENTS, allowedKeys, classicDefense, classicEnemyCapacity, denseArray } from "./classicValidation.js";
+import {
+  CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE,
+} from "./model.js";
+import type { ClassicDefense, Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
 
 const MAX_UINT32 = 0xffff_ffff;
@@ -22,36 +26,40 @@ function direction(value: unknown): boolean {
   return typeof value === "string" && DIRECTIONS.some(direction => direction === value);
 }
 
-function pickupKind(value: unknown): boolean {
-  return PICKUP_KINDS.some(kind => kind === value);
+function pickupKind(value: unknown, classic: boolean): boolean {
+  return (classic ? CLASSIC_KINDS : PICKUP_KINDS).some(kind => kind === value);
 }
 
-function pickup(value: unknown): boolean {
+function pickup(value: unknown, classic: boolean): boolean {
   return isRecord(value) && point(value) && value.x >= 0 && value.x < COLS * TILE
-    && value.y >= 0 && value.y < ROWS * TILE && pickupKind(value.kind) && isInteger(value.ttl, 1);
+    && value.y >= 0 && value.y < ROWS * TILE && pickupKind(value.kind, classic) && isInteger(value.ttl, 1);
 }
 
-function tankProgression(value: Record<string, unknown>): boolean {
-  return (value.level === undefined || isInteger(value.level, 1, MAX_TANK_LEVEL))
+function tankProgression(value: Record<string, unknown>, classic: boolean): boolean {
+  const maxLevel = classic ? CLASSIC_LEVELS : MAX_TANK_LEVEL;
+  return (value.level === undefined || isInteger(value.level, 1, maxLevel))
     && (value.armor === undefined || typeof value.armor === "boolean")
     && (value.rapidTicks === undefined || isInteger(value.rapidTicks, 0, MAX_RAPID_TICKS))
     && (value.starShieldTicks === undefined || isInteger(value.starShieldTicks, 0, STAR_SHIELD_TICKS))
-    && (value.pickupKind === undefined || pickupKind(value.pickupKind))
+    && (value.pickupKind === undefined || pickupKind(value.pickupKind, classic))
     && (value.pickupTicks === undefined || isInteger(value.pickupTicks, 0, MAX_PICKUP_TICKS));
 }
 
-function tank(value: unknown, expectedId?: string): boolean {
+function tank(value: unknown, classic: boolean, expectedId?: string): boolean {
   return isRecord(value) && point(value) && typeof value.id === "string"
     && (expectedId === undefined || value.id === expectedId)
     && direction(value.dir) && isInteger(value.lives) && isInteger(value.cooldown)
     && isInteger(value.lastSeq, -1) && isInteger(value.lastFireSeq, -1)
     && (value.respawnTicks === undefined || isInteger(value.respawnTicks))
     && (value.shieldTicks === undefined || isInteger(value.shieldTicks))
-    && tankProgression(value);
+    && tankProgression(value, classic)
+    && (classic ? (!("helmetTicks" in value) || isInteger(value.helmetTicks, 0, HELMET_TICKS))
+      : !("helmetTicks" in value) && !("carrier" in value));
 }
 
-function bullet(value: unknown): boolean {
-  return isRecord(value) && point(value) && typeof value.owner === "string" && direction(value.dir);
+function bullet(value: unknown, classic: boolean): boolean {
+  return isRecord(value) && point(value) && typeof value.owner === "string" && direction(value.dir)
+    && (!("level" in value) || (classic && isInteger(value.level, 1, CLASSIC_LEVELS)));
 }
 
 function result(state: Record<string, unknown>, mode: Mode): boolean {
@@ -62,20 +70,42 @@ function result(state: Record<string, unknown>, mode: Mode): boolean {
   return state.phase === "won" && state.winner === (state.baseAlive ? "amber" : "cyan");
 }
 
-export function isBattlefield(value: unknown, mode: Mode): value is State {
+function battlefieldShape(value: Record<string, unknown>, mode: Mode, classic: boolean): value is Record<string, unknown> & State {
   const roster = seatsFor(mode);
   const symbols = isVersus(mode) ? /^[.#X~*BC]+$/ : /^[.#X~*B]+$/;
-  return isRecord(value) && isInteger(value.tick) && value.mode === mode
-    && isInteger(value.seed, 0, MAX_UINT32) && Array.isArray(value.pickups) && value.pickups.every(pickup)
+  return isInteger(value.tick) && value.mode === mode
+    && isInteger(value.seed, 0, MAX_UINT32) && Array.isArray(value.pickups)
+    && value.pickups.every(item => pickup(item, classic))
     && isInteger(value.score) && isInteger(value.remaining) && typeof value.baseAlive === "boolean"
     && result(value, mode)
     && Array.isArray(value.tiles) && value.tiles.length === ROWS
     && value.tiles.every(row => typeof row === "string" && row.length === COLS && symbols.test(row))
     && Array.isArray(value.players) && value.players.length === roster.length
-    && value.players.every((player, index) => tank(player, roster[index]))
-    && Array.isArray(value.enemies) && value.enemies.every(enemy => tank(enemy))
+    && value.players.every((player, index) => tank(player, classic, roster[index]))
+    && Array.isArray(value.enemies) && value.enemies.every(enemy => tank(enemy, classic))
     && (!isVersus(mode) || (value.enemies.length === 0 && value.remaining === 0))
-    && Array.isArray(value.bullets) && value.bullets.every(bullet)
+    && Array.isArray(value.bullets) && value.bullets.every(shell => bullet(shell, classic))
     && Array.isArray(value.effects)
     && value.effects.every(effect => isRecord(effect) && point(effect) && isInteger(effect.ttl));
+}
+
+function classicCounters(value: unknown, mode: Mode): value is ClassicDefense {
+  return isRecord(value) && allowedKeys(value, ["spawned", "freezeTicks", "shovelTicks"])
+    && isInteger(value.spawned, 0, defenseCount(mode))
+    && isInteger(value.freezeTicks, 0, FREEZE_TICKS)
+    && isInteger(value.shovelTicks, 0, SHOVEL_TICKS);
+}
+
+function classicArrays(value: Record<string, unknown>, mode: Mode): boolean {
+  return denseArray(value.tiles, ROWS) && denseArray(value.players, seatsFor(mode).length)
+    && denseArray(value.enemies, classicEnemyCapacity(mode)) && denseArray(value.pickups, 1)
+    && denseArray(value.bullets, MAX_TRANSIENTS) && denseArray(value.effects, MAX_TRANSIENTS);
+}
+
+export function isBattlefield(value: unknown, mode: Mode): value is State {
+  if (!isRecord(value)) return false;
+  if (!("classic" in value)) return battlefieldShape(value, mode, false);
+  const { classic } = value;
+  return !isVersus(mode) && classicCounters(classic, mode) && classicArrays(value, mode)
+    && battlefieldShape(value, mode, true) && classicDefense(value, classic);
 }

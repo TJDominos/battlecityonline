@@ -4,9 +4,13 @@ import { createRequire } from "node:module";
 import { setImmediate as settled } from "node:timers/promises";
 
 const require = createRequire(import.meta.url);
+const tsc = require.resolve("typescript/bin/tsc");
+const compile = { cwd: new URL("../", import.meta.url), stdio: "inherit" };
+execFileSync(process.execPath, [tsc, "--noEmit", "false", "--outDir", ".local/progress"], compile);
 execFileSync(process.execPath, [
-  require.resolve("typescript/bin/tsc"), "--noEmit", "false", "--outDir", ".local/progress",
-], { cwd: new URL("../", import.meta.url), stdio: "inherit" });
+  tsc, "--module", "NodeNext", "--target", "ES2022", "--strict", "--skipLibCheck",
+  "--outDir", ".local/tests", "src/simulation.ts", "src/modes.ts",
+], compile);
 
 const { createProgress } = await import("../.local/progress/src/progress.js");
 const { LOCAL_SLOT_KEY, captureCheckpoint } = await import("../.local/progress/src/saveState.js");
@@ -14,6 +18,8 @@ const { STAR_SHIELD_TICKS } = await import("../.local/progress/src/model.js");
 const { ROOM_MODES } = await import("../.local/progress/src/modes.js");
 const { ownBattlefield } = await import("../.local/progress/src/roomSnapshot.js");
 const { createState, step } = await import("../.local/progress/src/simulation.js");
+const { checkClassicProgress } = await import("./classicProgress.mjs");
+const { legacyDefense } = await import("../tests/fixtures.js");
 const invalidShieldTicks = [-1, STAR_SHIELD_TICKS + 1, 1.5, "1", null];
 
 function localStore(initial = null) {
@@ -112,7 +118,7 @@ async function checkLocalProgress() {
 }
 
 async function checkInvalidSaves() {
-  const state = createState("solo");
+  const state = legacyDefense("solo");
   const input = captureCheckpoint(state).input;
   const invalid = [
     data => { data.state.mode = "coop"; },
@@ -152,7 +158,7 @@ async function checkInvalidSaves() {
 }
 
 async function checkShieldSave() {
-  const initial = createState("solo", 951);
+  const initial = legacyDefense("solo", 951);
   const legacy = captureCheckpoint(initial).input;
   assert.equal(Object.hasOwn(legacy.data.state.players[0], "starShieldTicks"), false);
   localStore(JSON.stringify(legacy));
@@ -161,6 +167,8 @@ async function checkShieldSave() {
   assert.deepEqual(progress.resume(), initial);
   const active = advance(progress.resume(), 17);
   assert.equal(active.players[0].starShieldTicks, STAR_SHIELD_TICKS);
+  active.players[0].armor = true;
+  active.players[0].rapidTicks = 120;
   await progress.save(active);
   const { progress: reopened } = fixture();
   await settled();
@@ -173,7 +181,7 @@ async function checkShieldSave() {
 
 function checkRoomShieldSnapshots() {
   for (const mode of ROOM_MODES) {
-    const battlefield = createState(mode);
+    const battlefield = mode.startsWith("coop") ? legacyDefense(mode) : createState(mode);
     const seats = Object.fromEntries(battlefield.players.map(({ id }) => [id, `player-${id}`]));
     const frame = { tick: battlefield.tick, state: { battlefield, seats }, gameResult: { over: false } };
     const read = () => ownBattlefield(JSON.parse(JSON.stringify(frame)), seats.p1, mode);
@@ -289,6 +297,7 @@ async function checkLateWritesAndCompletion() {
   assert.equal(waiting.calls[0].data.resumable, false);
 }
 
+checkClassicProgress();
 await checkLocalProgress();
 await checkInvalidSaves();
 await checkShieldSave();
@@ -296,4 +305,4 @@ checkRoomShieldSnapshots();
 await checkCloudProgress();
 await checkProtection();
 await checkLateWritesAndCompletion();
-console.log("Solo checkpoints and star shield snapshots verified, including legacy saves, replay and hosted sync.");
+console.log("Classic and legacy solo checkpoints, room snapshots, deterministic replay and hosted sync verified.");
