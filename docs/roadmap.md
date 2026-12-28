@@ -25,10 +25,20 @@
 - [x] Fight 20 enemies solo or in pairs and 24 in four-player rooms. Enemy tanks 4, 11 and 18 carry drops.
 - [x] Upgrade through four levels with stars. Use a helmet, shovel, grenade, clock or extra life.
 - [x] Preserve classic timers and levels in new Solo saves and keep previous saves playable.
-- [x] Validate [authored stage files](local-stages.md) locally. The game still uses a single defense arena.
-- [ ] Add a campaign with stage progression.
-- [ ] Add a regional lobby, player presence and matchmaking.
+
+## Campaign
+
+- [x] Play 35 distinct built-in defense stages in Solo, local co-op and both online co-op modes.
+- [x] Carry forward the score, remaining lives and firepower. Clear timed effects at each new stage.
+- [x] Resume Solo campaigns and retain compatibility with earlier single-stage saves.
+- [x] Validate and import [authored stage files](local-stages.md) for Solo and local co-op.
+
+## Open Room
+
+- [x] Connect only when the player enters the lobby. Show players in the current Open Room.
+- [x] Let the game server manage waiting rooms and simultaneous matches within one [Open Room](open-room.md).
+- [x] Support queue cancellation, reconnect, results, rematches and return to the lobby.
 - [ ] Record match history and rank PvP wins. Co-op results do not award ranking points.
 - [ ] Validate hosted accounts and rooms on RandSeed Preview.
 
-The local test server supports one concurrent match per room mode.
+The local demo uses one shared room. RandSeed handles edge routing for hosted games.
