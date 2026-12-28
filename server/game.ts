@@ -1,4 +1,5 @@
 import type { GameResult, GameServer, MatchConfig, TickContext } from "#server-sdk";
+import { isBattleInput } from "../src/battleInput.js";
 import { HZ } from "../src/model.js";
 import type { Input, RoomMode, Seat, State } from "../src/model.js";
 import { ROOM_MODES, seatsFor, teamFor } from "../src/modes.js";
@@ -6,7 +7,7 @@ import { createCampaign, step } from "../src/simulation.js";
 import { DEFAULT_PACK } from "../src/stages.js";
 import { matchSeed } from "./selection.js";
 
-export { ROOM_MODES };
+export { isBattleInput, ROOM_MODES };
 export const GAME_TITLE = "Tank Battle Online";
 
 interface RoomState {
@@ -14,18 +15,7 @@ interface RoomState {
   seats: Partial<Record<Seat, string>>;
 }
 
-const directions = ["up", "down", "left", "right"];
 const checkpointInterval = HZ;
-
-export function isBattleInput(data: unknown): data is Input {
-  if (!data || typeof data !== "object" || Array.isArray(data)) return false;
-  const { dir, fire, seq, fireSeq } = data as Record<string, unknown>;
-  return Object.keys(data).length === 4
-    && (dir === null || (typeof dir === "string" && directions.includes(dir)))
-    && typeof fire === "boolean"
-    && typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0
-    && typeof fireSeq === "number" && Number.isSafeInteger(fireSeq) && fireSeq >= -1;
-}
 
 function initialize(mode: RoomMode, config: MatchConfig, firstStage: number): { state: RoomState; joinable: false } {
   const roster = seatsFor(mode);
@@ -38,10 +28,10 @@ function initialize(mode: RoomMode, config: MatchConfig, firstStage: number): { 
   return { state: { battlefield, seats }, joinable: false };
 }
 
-function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input> {
+export function currentInputs(inputs: TickContext["inputs"], state: RoomState): Partial<Record<Seat, Input>> {
   const roster = seatsFor(state.battlefield.mode);
-  const current: Record<string, Input> = {};
-  for (const input of ctx.inputs) {
+  const current: Partial<Record<Seat, Input>> = {};
+  for (const input of inputs) {
     const seat = roster.find(id => state.seats[id] === input.playerId);
     if (!seat || input.actionId || !isBattleInput(input.data)) continue;
     const tank = state.battlefield.players.find(player => player.id === seat);
@@ -93,7 +83,7 @@ export function roomGame(mode: RoomMode, firstStage = 1): GameServer<RoomState> 
         && ctx.tick !== state.battlefield.tick + 1)) {
         throw new Error("The host supplied state for a different mode or a non-contiguous simulation tick.");
       }
-      const battlefield = step(state.battlefield, currentInputs(ctx, state));
+      const battlefield = step(state.battlefield, currentInputs(ctx.inputs, state));
       return {
         state: { ...state, battlefield },
         persist: battlefield.phase !== "playing" || ctx.tick % checkpointInterval === 0

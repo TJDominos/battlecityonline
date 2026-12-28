@@ -1,6 +1,7 @@
+export { isBattleInput as isReplayInput } from "./battleInput.js";
 import { MAX_TRANSIENTS, PLAYER_KEYS, STATE_KEYS, allowedKeys, denseArray, onField } from "./classicValidation.js";
 import { ROWS } from "./model.js";
-import type { Input, RoomMode, State } from "./model.js";
+import type { RoomMode, State } from "./model.js";
 import { isRoomMode, isVersus, seatsFor } from "./modes.js";
 import {
   REPLAY_CHUNK_TICKS, REPLAY_DIRECTIONS, REPLAY_MAP_VERSION, REPLAY_RULES_VERSION, REPLAY_VERSION,
@@ -85,12 +86,6 @@ function boundedBattlefield(value: Record<string, unknown>, mode: RoomMode): boo
 export function isReplayBattlefield(value: unknown, mode: RoomMode): value is State {
   if (!isRecord(value) || !boundedBattlefield(value, mode) || !isBattlefield(value, mode)) return false;
   return isVersus(mode) ? versusFields(value) : value.campaign?.pack === DEFAULT_PACK;
-}
-
-export function isReplayInput(value: unknown): value is Input {
-  return isRecord(value) && hasKeys(value, ["dir", "fire", "seq", "fireSeq"])
-    && REPLAY_DIRECTIONS.some(direction => direction === value.dir) && typeof value.fire === "boolean"
-    && isInteger(value.seq) && isInteger(value.fireSeq, -1);
 }
 
 function activeLength(value: unknown, length: number): number {

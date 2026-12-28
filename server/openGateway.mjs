@@ -4,6 +4,7 @@ import {
   readInputFrame, requestPath, ROOM_PING, send, validInputTick,
 } from "./gateway.mjs";
 import { OpenSessions } from "./openSessions.mjs";
+import { isRecordsPath, serveRecords } from "./replayHttp.mjs";
 
 const heartbeatMs = 5_000;
 const maxSnapshotBacklog = 256 * 1024;
@@ -29,9 +30,9 @@ export class OpenRoomGateway {
   roomId = randomUUID();
   matchId = randomUUID();
 
-  constructor({ gameId, capacity, tickRateHz, idleGraceMs, invoke, validateInput }) {
+  constructor({ gameId, capacity, tickRateHz, idleGraceMs, invoke, validateInput, replayStore, replayObserver }) {
     this.scope = { gameId, environment: "local.public", versionId: "local-open-v1" };
-    Object.assign(this, { invoke, tickRateHz, idleGraceMs, validateInput });
+    Object.assign(this, { invoke, tickRateHz, idleGraceMs, validateInput, replayStore, replayObserver });
     this.sessions = new OpenSessions(capacity);
     Object.assign(this, createRoomTransport(this));
   }
@@ -46,6 +47,7 @@ export class OpenRoomGateway {
     this.sessions.sweep(now);
     if (this.#idleSince === undefined || now - this.#idleSince < this.idleGraceMs) return;
     this.sessions.reset();
+    this.replayObserver.reset();
     this.#current = undefined;
     this.#idleSince = undefined;
     this.#tick = 0;
@@ -55,6 +57,9 @@ export class OpenRoomGateway {
 
   async handle(request, response) {
     const path = requestPath(request);
+    if (isRecordsPath(path)) {
+      return serveRecords(request, response, this.replayStore);
+    }
     const { method, headers } = request;
     if ((method === "POST" || headers.origin) && !allowedOrigin(this.origin, headers.origin)) {
       return send(response, 403, "Use the local game page.", "FORBIDDEN");
@@ -233,12 +238,19 @@ export class OpenRoomGateway {
       const inputs = [...this.#pending].flatMap(([playerId, { command, battle }]) =>
         [command, battle].filter(Boolean).map(data => ({ playerId, data })));
       this.#pending.clear();
+      const previous = this.#current.state;
       this.#current = await this.invoke("/tick", {
-        players, state: this.#current.state,
+        players, state: previous,
         ctx: { tick, inputs, elapsedSeconds: tick / this.tickRateHz, commands: [] },
       });
       this.#tick = tick;
       this.publish();
+      try {
+        this.replayObserver.observe(previous, this.#current.state, inputs, Date.now());
+      } catch {
+        this.replayObserver.reset();
+        console.warn("Could not observe the local Open Room replay tick.");
+      }
     });
   }
 
@@ -248,11 +260,14 @@ export class OpenRoomGateway {
 
   fail() {
     this.failed = true;
+    this.replayObserver.reset();
     for (const socket of this.ws.clients) socket.terminate();
   }
 
   async close() {
     this.#closed = true;
     await Promise.all([this.#work, closeRoomTransport(this)]);
+    this.replayObserver.reset();
+    await this.replayStore.close();
   }
 }

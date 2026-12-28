@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { LocalRoomGateway } from "./gateway.mjs";
 import { OpenRoomGateway } from "./openGateway.mjs";
+import { ReplayStore } from "./replayStore.mjs";
 
 export const host = "127.0.0.1";
 export const gameId = "ironwood-local";
@@ -83,10 +84,13 @@ async function startMode(entry, mode) {
     }), prefix);
 }
 
-export async function startOpenMode(entry) {
+export async function startOpenMode(entry, replayDirectory) {
   const { maxPlayers: capacity, tickRateHz } = await entry.openGame().manifest();
+  const replayStore = new ReplayStore(replayDirectory, entry);
+  const replayObserver = new entry.ReplayObserver(replayStore);
   return startGateway(entry.startOpenGameServer, invoke => new OpenRoomGateway({
     gameId, capacity, tickRateHz, invoke, idleGraceMs: openIdleGraceMs, validateInput: entry.isLobbyInput,
+    replayStore, replayObserver,
   }), "");
 }
 

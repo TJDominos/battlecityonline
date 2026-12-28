@@ -7,6 +7,9 @@ import { openGame } from "./openRoom.js";
 
 export { isBattleInput, ROOM_MODES, roomGame } from "./game.js";
 export { isLobbyInput, openGame } from "./openRoom.js";
+export { ReplayObserver } from "./replayObserver.js";
+export { REPLAY_MAX_CHUNK_BYTES } from "../src/replayTypes.js";
+export { readReplaySummary } from "../src/replayValidation.js";
 
 function hostedMode(value: string | undefined): RoomMode {
   if (value === undefined || value === "") return "coop";

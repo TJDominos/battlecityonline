@@ -156,7 +156,7 @@ export function finishTable(state: OpenState, table: MatchTable, reason: LobbyRe
   for (const member of tableMembers(state, table)) setActivity(member, { status: "result", tableId: table.id });
 }
 
-function battleInputs(table: MatchTable, frames: readonly BattleFrame[]): TickInput[] {
+export function battleInputs(table: MatchTable, frames: readonly BattleFrame[]): TickInput[] {
   return frames.flatMap(({ member, data }) => {
     if (data.tableId !== table.id || data.mode !== table.mode || data.revision !== member.revision
       || member.activity.status !== "playing" || member.activity.tableId !== table.id) return [];
