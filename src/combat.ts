@@ -1,11 +1,10 @@
 import { COLS, ROWS, TILE } from "./model.js";
 import type { Bullet, State, Tank } from "./model.js";
 import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn } from "./arena.js";
+import { BASE_PROJECTILE_SPEED, canFireClassic, projectileSpeed, usesClassicProjectiles } from "./classic.js";
 import { isVersus, teamFor } from "./modes.js";
 import { loseProgress } from "./pickups.js";
 import { queueRespawn } from "./versus.js";
-
-const PROJECTILE_SPEED = 8;
 
 function enemyOwner(owner: string): boolean {
   return owner.startsWith("e");
@@ -13,9 +12,13 @@ function enemyOwner(owner: string): boolean {
 
 export function fire(state: State, tank: Tank, cooldown: number): boolean {
   if (tank.lives === 0 || tank.cooldown > 0) return false;
+  const classicShot = usesClassicProjectiles(state, tank.id);
+  if (classicShot && !canFireClassic(state, tank)) return false;
   const [dx, dy] = DELTA[tank.dir];
   const offset = TANK_RADIUS;
-  state.bullets.push({ owner: tank.id, dir: tank.dir, x: tank.x + dx * offset, y: tank.y + dy * offset });
+  const bullet: Bullet = { owner: tank.id, dir: tank.dir, x: tank.x + dx * offset, y: tank.y + dy * offset };
+  if (classicShot) bullet.level = tank.level ?? 1;
+  state.bullets.push(bullet);
   tank.cooldown = cooldown;
   if (tank.shieldTicks !== undefined) tank.shieldTicks = 0;
   return true;
@@ -101,7 +104,9 @@ function hitTank(state: State, bullet: Bullet): boolean {
 
 function advanceBullet(state: State, bullet: Bullet): boolean {
   const [dx, dy] = DELTA[bullet.dir];
-  for (let step = 0; step < PROJECTILE_SPEED; step++) {
+  const speed = bullet.level !== undefined && usesClassicProjectiles(state, bullet.owner)
+    ? projectileSpeed(bullet) : BASE_PROJECTILE_SPEED;
+  for (let step = 0; step < speed; step++) {
     bullet.x += dx;
     bullet.y += dy;
     if (hitTerrain(state, bullet) || hitTank(state, bullet)) return false;

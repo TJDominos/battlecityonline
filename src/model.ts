@@ -7,6 +7,7 @@ export const MAX_TANK_LEVEL = 3;
 export const MAX_RAPID_TICKS = 120;
 export const MAX_PICKUP_TICKS = 24;
 export const PICKUP_KINDS = ["star", "armor", "rapid"] as const;
+export const CLASSIC_KINDS = ["star", "helmet", "shovel", "grenade", "clock", "life"] as const;
 
 export type Direction = "up" | "down" | "left" | "right";
 export type Mode = "solo" | "coop" | "coop4" | "duel" | "teams";
@@ -14,7 +15,8 @@ export type RoomMode = Exclude<Mode, "solo">;
 export type Seat = "p1" | "p2" | "p3" | "p4";
 export type Team = "amber" | "cyan";
 export type Phase = "playing" | "won" | "lost" | "draw";
-export type PickupKind = typeof PICKUP_KINDS[number];
+export type ClassicKind = typeof CLASSIC_KINDS[number];
+export type PickupKind = typeof PICKUP_KINDS[number] | ClassicKind;
 
 export interface Input {
   dir: Direction | null;
@@ -40,6 +42,8 @@ export interface Tank {
   rapidTicks?: number;
   pickupKind?: PickupKind;
   pickupTicks?: number;
+  helmetTicks?: number;
+  carrier?: boolean;
 }
 
 export interface Bullet {
@@ -47,6 +51,7 @@ export interface Bullet {
   y: number;
   dir: Direction;
   owner: string;
+  level?: number;
 }
 
 export interface Effect {
@@ -60,6 +65,12 @@ export interface Pickup {
   y: number;
   kind: PickupKind;
   ttl: number;
+}
+
+export interface ClassicDefense {
+  spawned: number;
+  freezeTicks: number;
+  shovelTicks: number;
 }
 
 export interface State {
@@ -78,4 +89,5 @@ export interface State {
   enemyBaseAlive?: boolean;
   winner?: Team | null;
   remaining: number;
+  classic?: ClassicDefense;
 }

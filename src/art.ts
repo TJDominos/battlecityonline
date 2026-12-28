@@ -33,6 +33,11 @@ const PICKUP_ART: Record<PickupKind, { light: number; shade: number; rows: reado
   star: { light: 0xffe078, shade: 0xe4963e, rows: [16, 16, 56, 511, 254, 124, 124, 238, 198] },
   armor: { light: 0xbdeff5, shade: 0x5cb8cd, rows: [124, 254, 455, 471, 471, 455, 238, 124, 56] },
   rapid: { light: 0xf0dfaa, shade: 0xa88afa, rows: [30, 60, 120, 252, 126, 30, 60, 48, 32] },
+  helmet: { light: 0xb4dc9d, shade: 0x6a9d6b, rows: [56, 124, 254, 254, 511, 511, 199, 195, 66] },
+  shovel: { light: 0xe9d6b1, shade: 0xb49b77, rows: [6, 9, 14, 24, 48, 232, 464, 480, 448] },
+  grenade: { light: 0xffbc87, shade: 0xc46b48, rows: [28, 24, 60, 126, 254, 222, 254, 124, 56] },
+  clock: { light: 0xb6ebed, shade: 0x64a5c4, rows: [56, 198, 273, 273, 285, 257, 257, 198, 56] },
+  life: { light: 0xffb1bb, shade: 0xda6f87, rows: [0, 56, 56, 254, 254, 254, 56, 56, 0] },
 };
 
 export function pickupColor(kind: PickupKind): number {
