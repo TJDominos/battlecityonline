@@ -2,32 +2,32 @@ import type { GameServer, MatchConfig, TickContext } from "#server-sdk";
 import { OPEN_CAPACITY, RECONNECT_GRACE_TICKS } from "../src/lobbyContract.js";
 import type { LobbyInput } from "../src/lobbyContract.js";
 import { HZ } from "../src/model.js";
-import { isRoomMode, isVersus } from "../src/modes.js";
+import { isRoomMode } from "../src/modes.js";
 import { STAGE_COUNT } from "../src/stages.js";
 import { isInteger, isRecord } from "../src/stateValidation.js";
 import { GAME_TITLE, isBattleInput } from "./game.js";
 import { project } from "./projection.js";
+import { isCoopMode } from "./selection.js";
 import {
-  advanceTables, finishTable, joinQueue, leaveQueue, pruneTables,
-  initialStage, setActivity, startQueuedTables, tableMembers, tableOf,
+  advanceTables, createCoopRoom, finishTable, joinCoopRoom, joinQueue, leaveQueue, pruneTables,
+  rematch, setActivity, startQueuedTables, tableMembers, tableOf,
 } from "./tables.js";
 import type { BattleFrame, Member, OpenState } from "./tables.js";
 
 export function isLobbyInput(value: unknown): value is LobbyInput {
   if (!isRecord(value) || !isInteger(value.revision)) return false;
   const keys = Object.keys(value).length;
-  if (value.type === "queue") {
-    if (!isRoomMode(value.mode)) return false;
-    return "stage" in value
-      ? keys === 4 && !isVersus(value.mode) && isInteger(value.stage, 1, STAGE_COUNT)
-      : keys === 3;
+  if (value.type === "queue") return keys === 3 && (value.mode === "duel" || value.mode === "teams");
+  if (value.type === "create") {
+    return keys === 4 && isCoopMode(value.mode) && (value.stage === "random" || isInteger(value.stage, 1, STAGE_COUNT));
   }
   if (value.type === "cancel") return keys === 2;
   if (typeof value.tableId !== "string" || !/^table-[1-9][0-9]{0,15}$/.test(value.tableId)) return false;
   if (value.type === "battle") {
     return keys === 5 && isRoomMode(value.mode) && isBattleInput(value.input);
   }
-  return keys === 3 && (value.type === "leave-match" || value.type === "return" || value.type === "rematch");
+  return keys === 3 && (value.type === "join" || value.type === "leave-match"
+    || value.type === "return" || value.type === "rematch");
 }
 
 function requireRoster(players: readonly string[] | undefined): readonly string[] {
@@ -114,7 +114,15 @@ function applyCommand(
 ): void {
   const { status } = member.activity;
   if (data.type === "queue") {
-    if (status === "idle") joinQueue(state, member, data.mode, data.stage);
+    if (status === "idle" && !isCoopMode(data.mode)) joinQueue(state, member, data.mode);
+    return;
+  }
+  if (data.type === "create") {
+    if (status === "idle") createCoopRoom(state, member, data.mode, data.stage);
+    return;
+  }
+  if (data.type === "join") {
+    if (status === "idle") joinCoopRoom(state, member, data.tableId);
     return;
   }
   if (data.type === "cancel") {
@@ -125,9 +133,7 @@ function applyCommand(
   if (!table || table.status === "waiting" || table.id !== data.tableId) return;
   if (data.type === "leave-match" && status === "playing") finishTable(state, table, "left");
   if (data.type === "return" && status === "result") setActivity(member, { status: "idle" });
-  if (data.type === "rematch" && status === "result") {
-    joinQueue(state, member, table.mode, initialStage(table));
-  }
+  if (data.type === "rematch" && table.status === "result") rematch(state, member, table);
 }
 
 function currentFrames(state: OpenState, ctx: TickContext): BattleFrame[] {

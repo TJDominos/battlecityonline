@@ -184,7 +184,7 @@ async function checkPresence(local, [a, b, c, , observer]) {
   await resumed.ready();
   assert.equal(resumed.frame.state.table.id, table);
   assert.equal(resumed.frame.state.table.paused, false);
-  observer.send("queue", { mode: "coop4" });
+  observer.send("create", { mode: "coop4", stage: 7 });
   await expect.poll(() => duplicate.frame.state.queueCounts.coop4).toBe(1);
   await observer.close();
   await expect.poll(() => duplicate.frame.state.queueCounts.coop4).toBe(0);
@@ -220,36 +220,65 @@ async function checkIdleCleanup(origin, peers) {
   assert.equal((await roomState(origin, match.roomId, { cookie })).status, 404);
 }
 
+async function connectBrowser(page, origin) {
+  await page.goto(origin);
+  await expect(page.locator('meta[name="ironwood-open-room"]')).toHaveAttribute("content", "enabled");
+  await expect(page.locator('meta[name="ironwood-local-room"]')).toHaveAttribute("content", "enabled");
+  return page.evaluate(async () => {
+    const { RoomClient } = await import("/.local/sdk/browser/dist/index.js");
+    const session = await fetch("/__local/session", { method: "POST" });
+    if (!session.ok) throw new Error("Open Room session failed.");
+    const room = new RoomClient({ baseUrl: "/" });
+    try {
+      const snapshot = await room.connect();
+      const players = room.getPlayers();
+      const roundTripMs = await room.measureRoundTripTime();
+      window.openHostTestRoom = room;
+      return { players, roundTripMs, self: snapshot.state.self };
+    } catch (error) {
+      room.disconnect();
+      throw error;
+    }
+  });
+}
+
+function browserCommand(page, command) {
+  return page.evaluate(command => {
+    const room = window.openHostTestRoom;
+    room.sendLatestSocketInput({ ...command, revision: room.snapshot.state.self.revision });
+  }, command);
+}
+
+function browserState(page) {
+  return page.evaluate(() => window.openHostTestRoom.snapshot.state);
+}
+
 async function checkBrowser(origin) {
   const browser = await chromium.launch({ headless: true });
   try {
-    const page = await browser.newPage();
-    await page.goto(origin);
-    await expect(page.locator('meta[name="ironwood-open-room"]')).toHaveAttribute("content", "enabled");
-    await expect(page.locator('meta[name="ironwood-local-room"]')).toHaveAttribute("content", "enabled");
-    const result = await page.evaluate(async () => {
-      const { RoomClient } = await import("/.local/sdk/browser/dist/index.js");
-      const session = await fetch("/__local/session", { method: "POST" });
-      if (!session.ok) throw new Error("Open Room session failed.");
-      const room = new RoomClient({ baseUrl: "/" });
-      try {
-        const snapshot = await room.connect();
-        const players = room.getPlayers();
-        const roundTripMs = await room.measureRoundTripTime();
-        room.sendLatestSocketInput({ type: "queue", mode: "coop", revision: snapshot.state.self.revision });
-        window.openHostTestRoom = room;
-        return { players, roundTripMs, self: snapshot.state.self };
-      } catch (error) {
-        room.disconnect();
-        throw error;
-      }
-    });
+    const captain = await browser.newPage();
+    const result = await connectBrowser(captain, origin);
     assert.equal(result.players.length, 1);
     assert.deepEqual(result.players.map(player => player.playerId), [result.self.playerId]);
     assert.equal(result.players[0].displayName, result.self.alias);
     assert(result.roundTripMs >= 0);
-    await expect.poll(() => page.evaluate(() => window.openHostTestRoom.snapshot.state.self.queuedMode)).toBe("coop");
-    await page.evaluate(() => window.openHostTestRoom.disconnect());
+    await browserCommand(captain, { type: "create", mode: "coop", stage: 11 });
+    await expect.poll(async () => (await browserState(captain)).self.queuedMode).toBe("coop");
+    const { waitingTableId, queuedStage } = (await browserState(captain)).self;
+    assert.equal(queuedStage, 11);
+    const wingman = await browser.newPage();
+    const joined = await connectBrowser(wingman, origin);
+    assert.notEqual(result.self.playerId, joined.self.playerId);
+    const waiting = (await browserState(wingman)).waitingRooms.find(table => table.id === waitingTableId);
+    assert.equal(waiting.stage, 11);
+    assert.equal((await browserState(wingman)).table, undefined);
+    await browserCommand(wingman, { type: "join", tableId: waitingTableId });
+    await expect.poll(async () => (await browserState(wingman)).table?.id).toBe(waitingTableId);
+    const { table } = await browserState(wingman);
+    assert.equal(table.stage, 11);
+    assert.equal(table.battlefield.campaign.stage, 11);
+    assert.equal(table.seat, "p2");
+    await Promise.all([captain, wingman].map(page => page.evaluate(() => window.openHostTestRoom.disconnect())));
   } finally {
     await browser.close();
   }
@@ -263,7 +292,7 @@ try {
   const [a, b] = await checkPresence(local, peers);
   await checkIdleCleanup(local.origin, [a, b, ...peers.slice(2, 4)]);
   await checkBrowser(local.origin);
-  console.log("Open Room passed origin guards, parallel admissions, private views, actions, reconnect, idle reset, and browser SDK protocol 1.");
+  console.log("Open Room passed origin guards, parallel admissions, private views, actions, reconnect, idle reset, and explicit co-op over browser SDK protocol 1.");
 } finally {
   await local.close();
 }

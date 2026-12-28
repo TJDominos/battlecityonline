@@ -4,9 +4,10 @@ import type { Input, RoomMode, Seat, State } from "../src/model.js";
 import { ROOM_MODES, seatsFor, teamFor } from "../src/modes.js";
 import { createCampaign, step } from "../src/simulation.js";
 import { DEFAULT_PACK } from "../src/stages.js";
+import { matchSeed } from "./selection.js";
 
 export { ROOM_MODES };
-export const GAME_TITLE = "Battle City Online";
+export const GAME_TITLE = "Tank Battle Online";
 
 interface RoomState {
   battlefield: State;
@@ -24,15 +25,6 @@ export function isBattleInput(data: unknown): data is Input {
     && typeof fire === "boolean"
     && typeof seq === "number" && Number.isSafeInteger(seq) && seq >= 0
     && typeof fireSeq === "number" && Number.isSafeInteger(fireSeq) && fireSeq >= -1;
-}
-
-function matchSeed({ matchId, options }: MatchConfig): number {
-  const root = options?.randomSeed;
-  const source = typeof root === "string" && /^[0-9a-f]{64}$/.test(root) ? `${matchId}:${root}` : matchId;
-  // FNV-1a folds the server-provided match identity into the replay seed.
-  let seed = 2166136261;
-  for (const byte of new TextEncoder().encode(source)) seed = Math.imul(seed ^ byte, 16777619);
-  return seed >>> 0;
 }
 
 function initialize(mode: RoomMode, config: MatchConfig, firstStage: number): { state: RoomState; joinable: false } {

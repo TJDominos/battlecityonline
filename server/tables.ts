@@ -1,10 +1,11 @@
 import type { MatchConfig, TickInput } from "#server-sdk";
 import { QUEUE_TIMEOUT_TICKS } from "../src/lobbyContract.js";
-import type { LobbyInput, LobbyResult } from "../src/lobbyContract.js";
+import type { CoopMode, LobbyInput, LobbyResult } from "../src/lobbyContract.js";
 import type { RoomMode } from "../src/model.js";
 import { HZ } from "../src/model.js";
-import { isVersus, ROOM_MODES, seatsFor } from "../src/modes.js";
+import { ROOM_MODES, seatsFor } from "../src/modes.js";
 import { roomGame } from "./game.js";
+import { isCoopMode, selectStage } from "./selection.js";
 
 export type Activity =
   | { status: "idle" }
@@ -28,6 +29,7 @@ interface WaitingTable {
   status: "waiting";
   players: string[];
   stage?: number;
+  rematchOf?: string;
 }
 
 type MatchStatus = { status: "playing" } | { status: "result"; result: LobbyResult };
@@ -83,26 +85,54 @@ export function reconnectTicks(state: OpenState, table: MatchTable): number | un
 }
 
 export function initialStage(table: Table): number | undefined {
-  if (isVersus(table.mode)) return;
+  if (!isCoopMode(table.mode)) return;
   if (table.status === "waiting") return table.stage ?? 1;
   return table.round.battlefield.campaign?.firstStage ?? 1;
 }
 
-export function joinQueue(state: OpenState, member: Member, mode: RoomMode, stage?: number): void {
-  const capacity = seatsFor(mode).length;
-  let table = state.tables.find(
-    (candidate): candidate is WaitingTable => candidate.status === "waiting"
-      && candidate.mode === mode && candidate.players.length < capacity
-      && (stage === undefined || initialStage(candidate) === stage),
-  );
-  if (!table) {
-    table = { id: `table-${state.nextTable++}`, mode, status: "waiting", players: [],
-      ...(stage !== undefined ? { stage } : {}),
-    };
-    state.tables.push(table);
-  }
+function available(table: Table): table is WaitingTable {
+  return table.status === "waiting" && table.players.length < seatsFor(table.mode).length;
+}
+
+function createTable(
+  state: OpenState, mode: RoomMode, stage?: number | "random", rematchOf?: string,
+): WaitingTable {
+  const id = `table-${state.nextTable++}`;
+  const table: WaitingTable = {
+    id, mode, status: "waiting", players: [],
+    ...(stage !== undefined ? { stage: selectStage(stage, state.room, id) } : {}),
+    ...(rematchOf !== undefined ? { rematchOf } : {}),
+  };
+  state.tables.push(table);
+  return table;
+}
+
+function takeSeat(state: OpenState, member: Member, table: WaitingTable): void {
   table.players.push(member.id);
   setActivity(member, { status: "queued", tableId: table.id, deadline: state.tick + QUEUE_TIMEOUT_TICKS });
+}
+
+export function joinQueue(state: OpenState, member: Member, mode: Exclude<RoomMode, CoopMode>): void {
+  const waiting = state.tables.find((table): table is WaitingTable => table.mode === mode && available(table));
+  takeSeat(state, member, waiting ?? createTable(state, mode));
+}
+
+export function createCoopRoom(state: OpenState, member: Member, mode: CoopMode, stage: number | "random"): void {
+  takeSeat(state, member, createTable(state, mode, stage));
+}
+
+export function joinCoopRoom(state: OpenState, member: Member, tableId: string): void {
+  const table = state.tables.find(candidate => candidate.id === tableId);
+  if (table && isCoopMode(table.mode) && available(table)) takeSeat(state, member, table);
+}
+
+export function rematch(state: OpenState, member: Member, source: MatchTable): void {
+  if (!isCoopMode(source.mode)) {
+    joinQueue(state, member, source.mode);
+    return;
+  }
+  const waiting = state.tables.find((table): table is WaitingTable => available(table) && table.rematchOf === source.id);
+  takeSeat(state, member, waiting ?? createTable(state, source.mode, initialStage(source), source.id));
 }
 
 export function leaveQueue(state: OpenState, member: Member): void {

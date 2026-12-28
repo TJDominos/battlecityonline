@@ -41,8 +41,16 @@ class Domain {
     return this.intent(id, "battle", { tableId, mode, input: { dir: "up", fire: true, seq, fireSeq: 0 }, ...fields });
   }
 
-  queue(id, mode = "duel", stage) {
-    return this.intent(id, "queue", stage === undefined ? { mode } : { mode, stage });
+  queue(id, mode = "duel") {
+    return this.intent(id, "queue", { mode });
+  }
+
+  create(id, stage, mode = "coop") {
+    return this.intent(id, "create", { mode, stage });
+  }
+
+  enter(id, tableId) {
+    return this.intent(id, "join", { tableId });
   }
 
   async step(...inputs) {
@@ -100,39 +108,50 @@ test("waiting rooms use FIFO seats, preserve identity at launch, and support par
   assert.deepEqual(before.tables[0].players, [c]);
 });
 
-test("explicit stage requests use exact FIFO rooms and quick match fills the oldest compatible room", async () => {
+test("co-op creation always opens a fresh room, and joins target exact identities", async () => {
   const room = new Domain([a, b, c, d, e, f]);
-  await room.step(room.queue(a, "coop", 7), room.queue(b, "coop", STAGE_COUNT));
+  await room.step(room.create(a, 7), room.create(b, 7), room.create(c, STAGE_COUNT));
   const waiting = room.view(f).waitingRooms;
   assert.deepEqual(waiting.map(table => [table.id, table.stage, table.capacity]), [
-    ["table-1", 7, 2], ["table-2", STAGE_COUNT, 2],
+    ["table-1", 7, 2], ["table-2", 7, 2], ["table-3", STAGE_COUNT, 2],
   ]);
   assert.equal(room.view(a).self.queuedStage, 7);
-  assert.equal(room.view(b).self.queuedStage, STAGE_COUNT);
+  assert.equal(room.view(c).self.queuedStage, STAGE_COUNT);
   assert.equal(room.view(f).self.queuedStage, undefined);
-  await room.step(room.queue(c, "coop", STAGE_COUNT), room.queue(d, "coop"));
-  assert.equal(room.view(c).table.id, waiting[1].id);
-  assert.equal(room.view(d).table.id, waiting[0].id);
+  const lastSeat = room.enter(e, waiting[1].id);
+  await room.step(room.enter(a, waiting[1].id), room.enter(d, waiting[1].id), lastSeat, lastSeat);
+  assert.equal(room.view(a).self.waitingTableId, waiting[0].id);
+  assert.equal(room.view(d).table.id, waiting[1].id);
   assert.equal(room.view(d).table.stage, 7);
-  assert.equal(room.view(c).table.stage, STAGE_COUNT);
+  assert.equal(room.view(d).table.seat, "p2");
   assert.equal(room.view(d).self.queuedStage, undefined);
-  assert.deepEqual(room.view(f).waitingRooms, []);
+  assert.equal(room.view(e).self.status, "idle");
+  assert.equal(room.view(e).self.revision, lastSeat.data.revision);
+  await room.step(lastSeat, room.enter(f, "table-999"));
+  assert.deepEqual(room.view(f).waitingRooms, [waiting[0], waiting[2]]);
+  assert.equal(room.view(f).self.status, "idle");
   assert.equal(room.view(f).table, undefined);
-  assert(!JSON.stringify(room.view(d)).includes(waiting[1].id));
-  await room.step(room.queue(e, "coop"));
-  assert.equal(room.view(e).self.queuedStage, 1);
-  assert.equal(room.view(f).waitingRooms[0].stage, 1);
-  await room.step(room.queue(f, "coop", 1));
-  assert.equal(room.view(f).table.battlefield.campaign.stage, 1);
+  await room.step(room.enter(e, waiting[2].id), room.enter(f, waiting[0].id));
+  assert.equal(room.view(e).table.stage, STAGE_COUNT);
+  assert.equal(room.view(f).table.id, waiting[0].id);
+  assert(!JSON.stringify(room.view(f)).includes(waiting[1].id));
 });
 
-test("four-player stage queues preserve compatible ordering and isolate incompatible requests", async () => {
+test("four-player rooms keep stage and FIFO seating when the creator disconnects", async () => {
   const room = new Domain([a, b, c, d, e, f]);
-  await room.step(room.queue(a, "coop4", 7), room.queue(b, "coop4", STAGE_COUNT));
-  await room.step(room.queue(c, "coop4"), room.queue(d, "coop4", 7), room.queue(e, "coop4", 7));
-  const table = room.view(e).table;
-  assert.equal(table.id, "table-1");
+  await room.step(room.create(a, 7, "coop4"), room.create(b, STAGE_COUNT, "coop4"));
+  const id = room.view(a).self.waitingTableId;
+  await room.step(room.enter(c, id));
+  room.leave(a);
+  const waiting = room.view(f).waitingRooms.find(table => table.id === id);
+  assert.equal(waiting.stage, 7);
+  assert.deepEqual(waiting.participants, [{ alias: "Pilot 03", online: true }]);
+  room.join(a);
+  await room.step(room.enter(d, id), room.enter(e, id), room.enter(a, id));
+  const table = room.view(a).table;
+  assert.equal(table.id, id);
   assert.equal(table.stage, 7);
+  assert.equal(room.view(c).table.seat, "p1");
   assert.equal(table.seat, "p4");
   assert.deepEqual(table.battlefield.tiles, stageTiles(7));
   assert.equal(table.battlefield.campaign.pack, DEFAULT_PACK);
@@ -144,14 +163,20 @@ test("four-player stage queues preserve compatible ordering and isolate incompat
   assert.equal(room.view(f).table, undefined);
 });
 
-test("only co-op can request an in-range integer stage with no additional fields", async () => {
+test("creation, joining and PvP queue reject malformed and unexpected fields", async () => {
   const room = new Domain([a, b, c]);
   const invalid = [
-    ...[undefined, null, "7", 0, -1, 7.5, NaN, Infinity, STAGE_COUNT + 1].map(stage => ({ mode: "coop", stage })),
-    { mode: "duel", stage: 1 }, { mode: "teams", stage: 1 }, { mode: "solo", stage: 1 },
-    { mode: "coop4", stage: 7, pack: "local-custom" }, { mode: "coop", stage: 7, seed: 9 },
-    { mode: "coop", level: 4 }, { mode: "coop", stage: 7, score: 1000 },
-  ].map(fields => room.intent(a, "queue", fields));
+    ...[undefined, null, "7", 0, -1, 7.5, NaN, Infinity, STAGE_COUNT + 1].map(stage => room.create(a, stage)),
+    ...["duel", "teams", "solo"].map(mode => room.create(a, 1, mode)),
+    room.intent(a, "create", { mode: "coop4", stage: 7, pack: "local-custom" }),
+    room.intent(a, "create", { mode: "coop", stage: 7, seed: 9 }),
+    room.intent(a, "create", { mode: "coop", stage: 7, score: 1000 }),
+    room.queue(a, "coop"), room.intent(a, "queue", { mode: "coop4", stage: 1 }),
+    room.intent(a, "queue", { mode: "duel", stage: 1 }), room.intent(a, "queue", { mode: "teams", stage: 1 }),
+    ...[null, 1, "table-0", "table-01", "foreign-1"].map(id => room.enter(a, id)),
+    room.intent(a, "join", { tableId: "table-1", stage: 7 }),
+    room.intent(a, "join", { tableId: "table-1", mode: "coop" }),
+  ];
   assert(invalid.every(({ data }) => !isLobbyInput(data)));
   await room.step(...invalid);
   assert.deepEqual(room.view(b).waitingRooms, []);
@@ -159,6 +184,9 @@ test("only co-op can request an in-range integer stage with no additional fields
   await room.step(room.queue(a, "teams"));
   assert(!Object.hasOwn(room.view(a).self, "queuedStage"));
   assert(!Object.hasOwn(room.view(c).waitingRooms[0], "stage"));
+  await room.step(room.enter(b, room.view(a).self.waitingTableId));
+  assert.equal(room.view(b).self.status, "idle");
+  assert.equal(room.view(c).waitingRooms[0].participants.length, 1);
 });
 
 function arrangeClearedStage(room) {
@@ -173,8 +201,9 @@ function arrangeClearedStage(room) {
 
 test("selected co-op keeps the initial stage through intermission, reconnect and a fresh private rematch", async () => {
   const room = new Domain([a, b, c, d]);
-  await room.step(room.queue(a, "coop", 7), room.queue(b, "coop", 7));
-  const first = room.view(a).table.id;
+  await room.step(room.create(a, 7));
+  const first = room.view(a).self.waitingTableId;
+  await room.step(room.enter(b, first));
   const stale = room.battle(a, 99);
   arrangeClearedStage(room);
   await room.step();
@@ -196,7 +225,7 @@ test("selected co-op keeps the initial stage through intermission, reconnect and
   assert.equal(room.view(a).table.battlefield.players[0].lastSeq, -1);
   await room.step(room.intent(a, "leave-match", { tableId: first }));
   assert.equal(room.view(b).table.result.reason, "left");
-  await room.step(room.queue(c, "coop", 8), room.intent(a, "rematch", { tableId: first }));
+  await room.step(room.create(c, 7), room.intent(a, "rematch", { tableId: first }));
   assert.equal(room.view(a).self.queuedStage, 7);
   assert.notEqual(room.view(a).self.waitingTableId, room.view(c).self.waitingTableId);
   await room.step(room.intent(b, "rematch", { tableId: first }));
@@ -216,20 +245,23 @@ test("selected co-op keeps the initial stage through intermission, reconnect and
 
 test("four distinct players start a private table and duplicate or malformed commands cannot fill one", async () => {
   const room = new Domain([a, b, c, d, e, f]);
-  const duplicate = room.queue(a, "coop4");
-  await room.step(duplicate, duplicate, room.queue(b, "coop4"), room.queue(c, "coop4"));
+  const duplicate = room.create(a, "random", "coop4");
+  await room.step(duplicate, duplicate);
+  const id = room.view(a).self.waitingTableId;
+  const join = room.enter(b, id);
+  await room.step(join, join, room.enter(c, id));
   assert.equal(room.view(f).queueCounts.coop4, 3);
   assert.equal(room.view(f).waitingRooms[0].capacity, 4);
-  const badMode = room.queue(d, "solo");
-  const spoof = room.intent(e, "queue", { mode: "coop4", playerId: d });
-  const untrusted = { playerId: "unknown-actor", data: room.queue(f, "coop4").data };
-  const guarded = { ...room.queue(d, "coop4"), actionId: "unexpected-action" };
+  const badMode = room.create(d, 1, "solo");
+  const spoof = room.intent(e, "join", { tableId: id, playerId: d });
+  const untrusted = { playerId: "unknown-actor", data: room.enter(f, id).data };
+  const guarded = { ...room.enter(d, id), actionId: "unexpected-action" };
   assert(!isLobbyInput(spoof.data));
   assert(!isLobbyInput(badMode.data));
   await room.step(duplicate, badMode, spoof, untrusted, guarded);
   assert.equal(room.view(f).queueCounts.coop4, 3);
   assert.equal(room.view(f).table, undefined);
-  await room.step(room.queue(d, "coop4"));
+  await room.step(room.enter(d, id));
   assert.equal(room.view(d).table.seat, "p4");
   assert.equal(room.view(d).table.participants.length, 4);
   assert.equal(room.view(f).table, undefined);

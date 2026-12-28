@@ -5,6 +5,8 @@ export const OPEN_CAPACITY = 16;
 export const QUEUE_TIMEOUT_TICKS = 60 * HZ;
 export const RECONNECT_GRACE_TICKS = 15 * HZ;
 
+export type CoopMode = Extract<RoomMode, "coop" | "coop4">;
+
 export type LobbyStatus = "idle" | "queued" | "playing" | "result";
 
 interface LobbyParticipant {
@@ -62,6 +64,8 @@ export interface LobbyView {
 
 export type LobbyInput =
   | { type: "queue"; mode: RoomMode; revision: number; stage?: number }
+  | { type: "create"; mode: CoopMode; stage: number | "random"; revision: number }
+  | { type: "join"; tableId: string; revision: number }
   | { type: "cancel"; revision: number }
   | { type: "leave-match" | "return" | "rematch"; tableId: string; revision: number }
   | { type: "battle"; tableId: string; mode: RoomMode; revision: number; input: Input };
