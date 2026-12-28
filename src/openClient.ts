@@ -46,7 +46,8 @@ function optionalStage(stage: unknown, mode?: RoomMode): boolean {
 
 function waitingRoom(value: unknown): value is LobbyWaitingRoom {
   return isRecord(value) && tableId(value.id) && isRoomMode(value.mode)
-    && optionalStage(value.stage, value.mode) && value.capacity === seatsFor(value.mode).length && Array.isArray(value.participants)
+    && (isVersus(value.mode) ? value.stage === undefined : isInteger(value.stage, 1, STAGE_COUNT))
+    && value.capacity === seatsFor(value.mode).length && Array.isArray(value.participants)
     && value.participants.length > 0 && value.participants.length < value.capacity && value.participants.every(participant);
 }
 

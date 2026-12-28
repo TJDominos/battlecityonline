@@ -3,7 +3,7 @@ import { drawHomeWordmark, drawLobbyArt } from "./homeArt.js";
 import { element, text } from "./hud.js";
 import { CLASSIC_KINDS } from "./model.js";
 import { MapBrowser, STAGE_SELECT } from "./mapBrowser.js";
-import { DEFAULT_PACK, STAGE_COUNT } from "./stages.js";
+import { DEFAULT_PACK, stageName, STAGE_COUNT } from "./stages.js";
 
 export function lockLocalLaunch(blocked: boolean): void {
   for (const id of ["solo", "coop", "continue-solo", "room", "coop4", "duel", "teams"]) {
@@ -27,6 +27,7 @@ function setupRules(): void {
 export class Home {
   private readonly maps = new MapBrowser();
   private readonly onlineStage = element<HTMLInputElement>("online-stage");
+  private readonly randomStage = element<HTMLInputElement>("online-stage-random");
   private stage = 1;
 
   constructor(private readonly pack: () => string) {
@@ -47,14 +48,12 @@ export class Home {
     const pack = this.pack();
     const builtIn = pack === DEFAULT_PACK;
     this.maps.render(this.stage, pack);
-    text(element("online-stage-name"), builtIn
-      ? `Start co-op at Stage ${String(this.stage).padStart(2, "0")}`
-      : "Online co-op uses built-in maps");
-    text(element("online-stage-description"), builtIn
-      ? "Quick match when unchecked"
-      : "Select the built-in pack in Settings to choose a stage.");
-    element("online-stage-choice").dataset.importedPack = String(!builtIn);
-    if (!builtIn) this.onlineStage.checked = false;
+    const stage = `Stage ${String(this.stage).padStart(2, "0")}`;
+    text(element("online-stage-name"), builtIn ? `${stage} · ${stageName(this.stage)}` : "Selected stage");
+    const description = element("online-stage-description");
+    description.hidden = builtIn;
+    text(description, "Online co-op uses built-in maps. Select the built-in pack in Settings to choose a stage.");
+    if (!builtIn) this.randomStage.checked = true;
     this.onlineStage.disabled = !builtIn;
   }
 
@@ -69,7 +68,7 @@ export class Home {
     return this.stage;
   }
 
-  selectedOnlineStage(): number | undefined {
-    return this.onlineStage.checked && this.pack() === DEFAULT_PACK ? this.stage : undefined;
+  selectedOnlineStage(): number | "random" {
+    return this.onlineStage.checked && this.pack() === DEFAULT_PACK ? this.stage : "random";
   }
 }

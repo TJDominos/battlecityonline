@@ -63,7 +63,7 @@ export interface LobbyView {
 }
 
 export type LobbyInput =
-  | { type: "queue"; mode: RoomMode; revision: number; stage?: number }
+  | { type: "queue"; mode: "duel" | "teams"; revision: number }
   | { type: "create"; mode: CoopMode; stage: number | "random"; revision: number }
   | { type: "join"; tableId: string; revision: number }
   | { type: "cancel"; revision: number }

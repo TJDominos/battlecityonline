@@ -8,6 +8,9 @@ import { renderLobby, renderMatchRoom, setupModeTiles } from "./openView.js";
 
 const COMMAND_WAIT_MS = 2500;
 type Command = Exclude<LobbyInput, { type: "battle" }>;
+type EntryIntent =
+  | Omit<Extract<Command, { type: "create" }>, "revision">
+  | Omit<Extract<Command, { type: "queue" }>, "revision">;
 type TableCommand = "leave-match" | "return" | "rematch";
 
 export interface OpenMatch {
@@ -18,12 +21,13 @@ export interface OpenMatch {
 }
 
 export class Lobby {
-  private readonly tiles = setupModeTiles(mode => this.queue(mode));
+  private readonly tiles = setupModeTiles(mode => this.chooseMode(mode));
   private connection?: OpenClient;
   private view?: LobbyView;
   private names: PilotNames = new Map();
   private status = "available";
-  private pending?: { revision: number; type: Command["type"]; timer: number };
+  private intent?: EntryIntent;
+  private pending?: { command: Command; timer: number };
   private feedback = "";
   private generation = 0;
 
@@ -31,10 +35,14 @@ export class Lobby {
     private readonly target: OpenTarget,
     private readonly onMatch: (match?: OpenMatch) => void,
     private readonly onExit: () => void,
-    private readonly onlineStage: () => number | undefined,
+    private readonly onlineStage: () => number | "random",
   ) {
     element("open-lobby").addEventListener("click", () => this.open());
     element("lobby-back").addEventListener("click", () => this.close());
+    element("lobby-waiting").addEventListener("click", event => {
+      const button = event.target instanceof HTMLElement && event.target.closest<HTMLButtonElement>("[data-join-table]");
+      if (button && !button.disabled && button.dataset.joinTable) this.join(button.dataset.joinTable);
+    });
     element("lobby-cancel").addEventListener("click", () => this.cancel());
     element("lobby-retry").addEventListener("click", () => this.open());
     element("open-rematch").addEventListener("click", () => this.tableCommand("rematch"));
@@ -60,19 +68,33 @@ export class Lobby {
 
   private received(next: LobbyView, players: PilotNames): void {
     if (this.view?.self.status === "queued" && next.self.status === "idle") {
-      this.feedback = this.pending?.type === "cancel" ? "Queue canceled."
+      this.feedback = this.pending?.command.type === "cancel" ? "Queue canceled."
         : "Waiting room expired. Choose a mode to try again.";
     }
-    if (this.pending && next.self.revision !== this.pending.revision) this.clearPending();
+    this.confirmPending(next);
     this.view = next;
     this.names = players;
     this.status = "connected";
-    this.render();
+    const intent = this.intent;
+    this.intent = undefined;
+    if (intent && next.self.status === "idle") this.send({ ...intent, revision: next.self.revision });
+    else this.render();
+  }
+
+  private confirmPending(view: LobbyView): void {
+    const command = this.pending?.command;
+    if (!command) return;
+    if (view.self.revision !== command.revision) this.clearPending();
+    else if (command.type === "join" && !view.waitingRooms.some(room => room.id === command.tableId)) {
+      this.clearPending();
+      this.feedback = "That room is no longer available. Choose another room.";
+    }
   }
 
   private connectionChanged(next: string): void {
     if (next === "connected") return;
     this.status = next;
+    if (next !== "connecting" && next !== "matching") this.intent = undefined;
     if (this.pending) {
       this.clearPending();
       this.feedback = "Connection changed. Check the room before trying again.";
@@ -82,6 +104,7 @@ export class Lobby {
 
   close(): void {
     this.generation++;
+    this.intent = undefined;
     this.clearPending();
     this.connection?.close();
     this.connection = undefined;
@@ -92,8 +115,9 @@ export class Lobby {
     this.render();
   }
 
-  private open(): void {
+  private open(intent?: EntryIntent): void {
     this.close();
+    this.intent = intent;
     const attempt = this.generation;
     this.status = "connecting";
     this.render();
@@ -109,10 +133,11 @@ export class Lobby {
     this.feedback = "";
     const timer = window.setTimeout(() => {
       this.clearPending();
-      this.feedback = "The room did not confirm the request. Try again.";
+      this.feedback = command.type === "join" ? "Could not join that room. Check the waiting rooms and try again."
+        : "The room did not confirm the request. Try again.";
       this.render();
     }, COMMAND_WAIT_MS);
-    this.pending = { revision: command.revision, type: command.type, timer };
+    this.pending = { command, timer };
     if (!this.connection.send(command, true)) {
       this.clearPending();
       this.feedback = "The request could not be sent. Try again.";
@@ -121,13 +146,29 @@ export class Lobby {
   }
 
   blocksLocal(): boolean {
-    return this.status === "connected" && (this.view?.self.status === "queued" || this.pending?.type === "queue");
+    if (this.status !== "connected") return false;
+    const command = this.pending?.command.type;
+    return this.view?.self.status === "queued" || command === "queue" || command === "create" || command === "join";
   }
 
-  private queue(mode: RoomMode): void {
-    if (this.view?.self.status !== "idle") return;
-    const stage = mode === "coop" || mode === "coop4" ? this.onlineStage() : undefined;
-    this.send({ type: "queue", mode, revision: this.view.self.revision, ...(stage === undefined ? {} : { stage }) });
+  private chooseMode(mode: RoomMode): void {
+    const intent: EntryIntent = mode === "coop" || mode === "coop4"
+      ? { type: "create", mode, stage: this.onlineStage() }
+      : { type: "queue", mode };
+    if (this.status === "available") this.open(intent);
+    else if (this.view?.self.status === "idle") this.send({ ...intent, revision: this.view.self.revision });
+  }
+
+  private join(tableId: string): void {
+    const view = this.view;
+    if (view?.self.status !== "idle") return;
+    if (view.waitingRooms.some(room => room.id === tableId && room.stage !== undefined
+      && room.participants.length < room.capacity)) {
+      this.send({ type: "join", tableId, revision: view.self.revision });
+    } else {
+      this.feedback = "That room is no longer available. Choose another room.";
+      this.render();
+    }
   }
 
   private cancel(): void {

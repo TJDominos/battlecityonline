@@ -17,7 +17,7 @@ async function openPage(browser, origin, viewport = desktop, touch = false) {
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   page.on("request", request => {
-    if (roomPath.test(new URL(request.url()).pathname)) requests.push(request.url());
+    if (["fetch", "xhr"].includes(request.resourceType()) || roomPath.test(new URL(request.url()).pathname)) requests.push(request.url());
   });
   page.on("websocket", socket => {
     if (roomPath.test(new URL(socket.url()).pathname)) sockets.push(socket);
@@ -32,6 +32,19 @@ function mode(page, value) {
   return page.locator(`[data-queue-mode="${value}"]`);
 }
 
+async function assertModeLabels(page) {
+  const metrics = await page.locator(".lobby-mode").evaluateAll(tiles => tiles.map(tile => {
+    const title = tile.querySelector("b");
+    const detail = tile.querySelector("small");
+    const mark = tile.querySelector(".lobby-formation");
+    const text = detail.getBoundingClientRect();
+    const icon = mark.getBoundingClientRect();
+    const overlaps = text.x < icon.right && text.right > icon.x && text.y < icon.bottom && text.bottom > icon.y;
+    return { overlaps, titleFits: title.scrollWidth <= title.clientWidth };
+  }));
+  assert.ok(metrics.every(({ overlaps, titleFits }) => !overlaps && titleFits), "Online mode labels fit beside their formations");
+}
+
 async function assertLayout(page, screenshot) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   assert.equal(overflow, false, "Home fits the viewport without horizontal scrolling");
@@ -44,6 +57,7 @@ async function assertLayout(page, screenshot) {
   const rules = await page.locator("#show-rules").boundingBox();
   assert.ok(title && rules && title.x + title.width <= rules.x, "Wordmark and Rules do not overlap");
   await expect(page.locator("#map-preview")).toBeVisible();
+  await assertModeLabels(page);
   await page.screenshot({ path: `${evidence}/${screenshot}.png`, fullPage: true });
 }
 
@@ -103,6 +117,7 @@ async function checkLocal(profile, observer) {
   await page.locator("#menu").click();
   await expect(page.locator("#lobby-connection")).toHaveText("Disconnected");
   assert.deepEqual([sockets.length, requests.length], traffic);
+  await expectDemo(page);
   await expect(page.locator("#show-maps")).toHaveAttribute("data-stage", "7");
   await expect(page.locator("#continue-solo")).toBeVisible();
   await page.locator("#continue-solo").click();
@@ -122,7 +137,9 @@ async function checkPack(page) {
   await page.locator("#stage-pack-file").setInputFiles(localPack());
   await expect(page.locator("#map-name")).toHaveText("Authored Stage 7");
   await expect(page.locator("#show-maps")).toHaveAttribute("data-pack", /^local-/);
-  await expect(page.locator("#online-stage-name")).toHaveText("Online co-op uses built-in maps");
+  await expect(page.locator("#online-stage-description")).toContainText("Online co-op uses built-in maps");
+  await expect(page.locator("#online-stage")).toBeDisabled();
+  await expect(page.locator("#online-stage-random")).toBeChecked();
   await page.locator("#settings summary").click();
   await page.locator("#coop").click();
   await stage(page, 7);
@@ -150,23 +167,11 @@ async function checkOnline(first, second) {
   await first.locator("#lobby-cancel").click();
   await expect(first.locator("#lobby-feedback")).toHaveText("Queue canceled.");
   await expect(first.locator("#solo")).toBeEnabled();
-  await first.locator("#online-stage").check();
-  await mode(first, "coop").click();
-  await expect(second.locator("#lobby-waiting")).toContainText("Stage 07");
-  await first.locator("#stage-next").click();
-  await expect(first.locator("#show-maps")).toHaveAttribute("data-stage", "8");
-  await expect(first.locator("#online-stage-choice")).toBeHidden();
-  await expect(first.locator("#lobby-queue")).toContainText("Stage 07");
-  await first.locator("#show-rules").click();
-  await mode(second, "coop").click();
-  for (const page of [first, second]) {
-    await expect(page.locator("main")).toHaveAttribute("data-room-mode", "coop");
-    await stage(page, 7);
-    await expect(page.locator("#rules-dialog")).toBeHidden();
-  }
-  await leaveAndReturn(first, second);
+  await first.locator("#lobby-back").click();
+  await expectDemo(first);
   await mode(first, "duel").click();
   await expect(second.locator("#lobby-waiting")).toContainText("1v1");
+  await expect(second.locator("#lobby-waiting [data-join-table]")).toHaveCount(0);
   await mode(second, "duel").click();
   for (const page of [first, second]) {
     await expect(page.locator("main")).toHaveAttribute("data-room-mode", "duel");
@@ -181,8 +186,10 @@ async function checkReconnect(profile, origin) {
   await page.route(`${origin}/__local/session`, route => route.abort());
   await page.reload();
   await expect(page.locator("#lobby-connection")).toHaveText("Disconnected");
-  await page.locator("#open-lobby").click();
+  await mode(page, "coop").click();
   await expect(page.locator("#lobby-connection")).toHaveAttribute("data-connection", "error");
+  await expect(page.locator("#lobby-roster")).toBeEmpty();
+  await expect(page.locator("#lobby-empty-pilots")).toHaveText("Open Room presence unavailable.");
   await expect(page.locator("#lobby-retry")).toBeVisible();
   await page.locator("#solo").click();
   await expect(page.locator("main")).toHaveAttribute("data-mode", "solo");
@@ -193,11 +200,22 @@ async function checkReconnect(profile, origin) {
   await page.unroute(`${origin}/__local/session`);
   await page.locator("#lobby-retry").click();
   await expect(page.locator("#lobby-connection")).toHaveText("Connected");
+  await expect(page.locator("#lobby-empty-rooms")).toHaveText("No rooms waiting.");
+  await expect(page.locator("#lobby-cancel")).toBeHidden();
+}
+
+async function expectDemo(page) {
+  await expect(page.locator("#lobby-pilots-title")).toHaveText("Online players");
+  await expect(page.locator("#lobby-online")).toHaveText("3");
+  await expect(page.locator("#lobby-empty-pilots")).toHaveText("Demo · Fictional roster");
+  await expect(page.locator("#lobby-roster li")).toHaveCount(3);
+  await expect(page.locator("#lobby-roster")).toContainText("Copper Comet");
 }
 
 async function checkStatic(browser, origin) {
   const { page, sockets, requests, errors } = await openPage(browser, origin, phone, true);
   await expect(page.locator("#lobby-connection")).toHaveText("Offline");
+  await expectDemo(page);
   await expect(page.locator("#lobby-feedback")).toContainText("Open Room host");
   for (const name of ["coop", "coop4", "duel", "teams"]) await expect(mode(page, name)).toBeDisabled();
   await page.context().setOffline(true);
@@ -207,9 +225,19 @@ async function checkStatic(browser, origin) {
   await expect(page.locator("#p2-lives")).toHaveText("3/3");
   await page.locator("#menu").tap();
   await expect(page.locator("#lobby")).toBeVisible();
+  await expectDemo(page);
   await expect(page.locator("#stage-next")).toBeDisabled();
   assert.deepEqual({ sockets, requests, errors }, { sockets: [], requests: [], errors: [] });
   await page.close();
+}
+
+async function checkOfflineHome({ page, requests, sockets }) {
+  await checkDialogs(page);
+  await page.locator("#settings summary").click();
+  await expect(page.locator("#stage-pack-select")).toBeVisible();
+  await page.locator("#settings summary").click();
+  assert.deepEqual({ requests, sockets }, { requests: [], sockets: [] });
+  await assertLayout(page, "demo-desktop");
 }
 
 async function checkOpen(browser, origin) {
@@ -218,18 +246,22 @@ async function checkOpen(browser, origin) {
   try {
     for (const { page, requests, sockets } of [first, second]) {
       await expect(page.locator("#lobby-connection")).toHaveText("Disconnected");
-      await expect(page.locator("#lobby-empty-pilots")).toHaveText("Available when connected.");
-      await expect(mode(page, "coop")).toBeDisabled();
+      await expectDemo(page);
+      await expect(mode(page, "coop")).toBeEnabled();
+      await expect(page.locator("#online-stage-random")).toBeChecked();
       assert.deepEqual({ requests, sockets }, { requests: [], sockets: [] });
-      await connect(page);
     }
+    await checkOfflineHome(first);
+    await connect(first.page);
+    await connect(second.page);
     for (const { page } of [first, second]) {
+      await expect(page.locator("#lobby-pilots-title")).toHaveText("Room players");
+      await expect(page.locator("#lobby-roster")).not.toContainText("Copper Comet");
       await expect(page.locator("#lobby-online")).toHaveText("2");
       await expect(page.locator("#lobby-roster")).toContainText("· You");
     }
     await assertLayout(first.page, "desktop");
     await assertLayout(second.page, "phone");
-    await checkDialogs(first.page);
     await checkLocal(first, second.page);
     await checkPack(first.page);
     await connect(first.page);
@@ -237,6 +269,7 @@ async function checkOpen(browser, origin) {
     await checkReconnect(first, origin);
     await first.page.locator("#lobby-back").click();
     await expect(first.page.locator("#lobby-connection")).toHaveText("Disconnected");
+    await expectDemo(first.page);
     await expect(second.page.locator("#lobby-online")).toHaveText("1");
     for (const viewport of [{ width: 360, height: 800 }, { width: 844, height: 390 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }]) {
       await second.page.setViewportSize(viewport);

@@ -85,14 +85,16 @@
             <h2 id="lobby-title" tabindex="-1">Online play</h2>
             <span id="lobby-connection" role="status"></span>
           </header>
+          <fieldset id="online-stage-choice" aria-describedby="online-stage-description">
+            <legend>Map for new co-op rooms</legend>
+            <label class="online-stage-choice"><input id="online-stage-random" name="online-stage" type="radio" checked />Random map</label>
+            <label class="online-stage-choice"><input id="online-stage" name="online-stage" type="radio" /><span id="online-stage-name">Selected stage</span></label>
+            <small id="online-stage-description" hidden></small>
+          </fieldset>
           <div id="lobby-modes" class="lobby-mode-grid"></div>
-          <label id="online-stage-choice" class="online-stage-choice" for="online-stage">
-            <input id="online-stage" type="checkbox" />
-            <span><b id="online-stage-name">Use selected stage in co-op</b><small id="online-stage-description">Quick match when unchecked</small></span>
-          </label>
           <p id="lobby-feedback" role="status" hidden></p>
           <div class="lobby-session-actions">
-            <button id="open-lobby" class="mode" type="button" hidden>Connect to Open Room</button>
+            <button id="open-lobby" class="mode" type="button" hidden>Browse Open Room</button>
             <button id="lobby-back" class="mode" type="button" hidden>Disconnect</button>
           </div>
           <div class="lobby-actions">
@@ -113,8 +115,8 @@
           <ul id="lobby-waiting" class="lobby-list"></ul>
         </section>
         <section class="home-card home-card-content lobby-pilots" aria-labelledby="lobby-pilots-title">
-          <header class="home-card-heading"><h2 id="lobby-pilots-title">Online pilots</h2><span id="lobby-online" aria-label="Online pilot count">—</span></header>
-          <p id="lobby-empty-pilots"></p>
+          <header class="home-card-heading"><h2 id="lobby-pilots-title">Online players</h2><span id="lobby-online" aria-label="Demo player count">—</span></header>
+          <p id="lobby-empty-pilots">Demo · Fictional roster</p>
           <ul id="lobby-roster" class="lobby-list"></ul>
         </section>
       </div>
