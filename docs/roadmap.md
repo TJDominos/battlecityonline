@@ -14,6 +14,12 @@
 - [x] Solo checkpoints, restore after reload, sound controls and fullscreen handling.
 - [x] Runtime SDK communication with a local test host and [control metadata](controls.json) for the game profile.
 
+## Lives and protection
+
+- [x] Personal and team lives in defense modes, with unlimited respawns labeled in base battles.
+- [x] Defeat messages explain whether players ran out of lives, lost the depot or both.
+- [x] Stars shield the tank for three seconds even while firing. Solo saves preserve the countdown.
+
 The local test server supports one concurrent match per room mode.
 Automated playthroughs cover a four-player win and victories for both
 teams on the symmetric battle map. Hosted account and room validation
