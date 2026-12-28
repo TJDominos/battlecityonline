@@ -1,58 +1,24 @@
 import { getRandseedGameId, RoomClient } from "#browser-sdk";
 import type { RoomSnapshot } from "#browser-sdk";
-import { COLS, ROWS } from "./model.js";
 import type { Input, RoomMode, Seat, State } from "./model.js";
+import { isRoomMode } from "./modes.js";
+import { ownBattlefield } from "./roomSnapshot.js";
 
 type StateListener = (state: State, seat: Seat) => void;
 
-function object(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function finite(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
-}
-
-function point(value: Record<string, unknown>): boolean {
-  return finite(value.x) && finite(value.y);
-}
-
-function tank(value: unknown): boolean {
-  return object(value) && point(value) && typeof value.id === "string"
-    && ["up", "down", "left", "right"].includes(String(value.dir))
-    && finite(value.lives) && finite(value.cooldown) && finite(value.lastSeq) && finite(value.lastFireSeq);
-}
-
-function bullet(value: unknown): boolean {
-  return object(value) && point(value) && typeof value.owner === "string"
-    && ["up", "down", "left", "right"].includes(String(value.dir));
-}
-
-function battlefield(value: unknown): value is State {
-  return object(value) && Number.isSafeInteger(value.tick) && value.mode === "coop"
-    && (value.phase === "playing" || value.phase === "won" || value.phase === "lost")
-    && finite(value.score) && finite(value.remaining) && typeof value.baseAlive === "boolean"
-    && Array.isArray(value.tiles) && value.tiles.length === ROWS
-    && value.tiles.every(row => typeof row === "string" && row.length === COLS && /^[.#X~*B]+$/.test(row))
-    && Array.isArray(value.players) && value.players.length === 2 && value.players.every(tank)
-    && Array.isArray(value.enemies) && value.enemies.every(tank)
-    && Array.isArray(value.bullets) && value.bullets.every(bullet)
-    && Array.isArray(value.effects)
-    && value.effects.every(effect => object(effect) && point(effect) && finite(effect.ttl));
-}
-
-function ownBattlefield(snapshot: RoomSnapshot, player: string | undefined) {
-  const payload = snapshot.state;
-  if (!player || !object(payload) || !object(payload.seats) || !battlefield(payload.battlefield)) return;
-  const seat = payload.seats.p1 === player ? "p1" : payload.seats.p2 === player ? "p2" : undefined;
-  if (!seat || payload.battlefield.tick !== snapshot.tick) return;
-  return { state: payload.battlefield, seat } as const;
-}
-
-async function joinLocalSession(signal: AbortSignal): Promise<void> {
-  const response = await fetch("/__local/session", { method: "POST", credentials: "same-origin", signal });
-  if (response.status === 409) throw new Error("Both local seats are occupied. Use the same two browser profiles.");
+async function joinLocalSession(baseUrl: string, signal: AbortSignal): Promise<void> {
+  const response = await fetch(baseUrl + "__local/session", {
+    method: "POST", credentials: "same-origin", signal,
+  });
+  if (response.status === 409) throw new Error("This mode's local room is full. Wait for a seat or reuse a joined profile.");
   if (!response.ok) throw new Error("Could not establish a local room session.");
+}
+
+function hostedMode(): RoomMode {
+  const value: unknown = import.meta.env.VITE_IRONWOOD_MODE;
+  if (value === undefined || value === "") return "coop";
+  if (isRoomMode(value)) return value;
+  throw new Error("This deployment has an invalid room mode.");
 }
 
 function reportStatus(signal: AbortSignal, change: (status: string) => void) {
@@ -72,12 +38,13 @@ export function joinRoom(
   const session = new AbortController();
   const local = import.meta.env.DEV
     && Boolean(document.querySelector('meta[name="ironwood-local-room"]'));
+  const baseUrl = mode === "coop" ? "/" : `/rooms/${mode}/`;
   let room: RoomClient | undefined;
   let received = false;
   const report = reportStatus(session.signal, onStatus);
   const publish = (snapshot: RoomSnapshot) => {
     if (session.signal.aborted) return;
-    const frame = ownBattlefield(snapshot, room?.allocation?.playerId);
+    const frame = ownBattlefield(snapshot, room?.allocation?.playerId, mode);
     if (!frame) {
       room?.disconnect();
       report("error: The room returned an invalid battlefield.");
@@ -88,12 +55,12 @@ export function joinRoom(
     if (room?.status === "connected") report("connected");
   };
   const connect = async () => {
-    if (mode !== "coop") throw new Error("This room mode is not available yet.");
+    if (!local && mode !== hostedMode()) throw new Error("This deployment hosts a different room mode.");
     if (!getRandseedGameId()) throw new Error("Open the RandSeed game page or start the local room server.");
-    if (local) await joinLocalSession(session.signal);
+    if (local) await joinLocalSession(baseUrl, session.signal);
     if (session.signal.aborted) return;
     room = new RoomClient({
-      ...(local ? {} : { observationProtocol: 2 }),
+      ...(local ? { baseUrl } : { observationProtocol: 2 }),
       onSnapshot: publish,
       onStatusChange(status) {
         if (status === "reconnecting") received = false;

@@ -1,13 +1,14 @@
 import type { GameResult, GameServer, MatchConfig, TickContext } from "#server-sdk";
 import { HZ } from "../src/model.js";
-import type { Input, State } from "../src/model.js";
+import type { Input, RoomMode, Seat, State } from "../src/model.js";
+import { ROOM_MODES, seatsFor, teamFor } from "../src/modes.js";
 import { createState, step } from "../src/simulation.js";
 
-type Seat = "p1" | "p2";
+export { ROOM_MODES };
 
 interface RoomState {
   battlefield: State;
-  seats: Record<Seat, string>;
+  seats: Partial<Record<Seat, string>>;
 }
 
 const directions = ["up", "down", "left", "right"];
@@ -23,18 +24,21 @@ export function isBattleInput(data: unknown): data is Input {
     && typeof fireSeq === "number" && Number.isSafeInteger(fireSeq) && fireSeq >= -1;
 }
 
-function initialize(config: MatchConfig): { state: RoomState; joinable: false } {
-  const [first, second] = config.players;
-  if (config.players.length !== 2 || !first || !second || first === second) {
-    throw new Error("A co-op match needs two distinct admitted players.");
+function initialize(mode: RoomMode, config: MatchConfig): { state: RoomState; joinable: false } {
+  const roster = seatsFor(mode);
+  if (config.players.length !== roster.length || new Set(config.players).size !== roster.length
+    || config.players.some(player => !player)) {
+    throw new Error("The match needs the configured number of distinct admitted players.");
   }
-  return { state: { battlefield: createState("coop"), seats: { p1: first, p2: second } }, joinable: false };
+  const seats = Object.fromEntries(roster.map((seat, index) => [seat, config.players[index]]));
+  return { state: { battlefield: createState(mode), seats }, joinable: false };
 }
 
 function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input> {
+  const roster = seatsFor(state.battlefield.mode);
   const current: Record<string, Input> = {};
   for (const input of ctx.inputs) {
-    const seat = input.playerId === state.seats.p1 ? "p1" : input.playerId === state.seats.p2 ? "p2" : undefined;
+    const seat = roster.find(id => state.seats[id] === input.playerId);
     if (!seat || input.actionId || !isBattleInput(input.data)) continue;
     const tank = state.battlefield.players.find(player => player.id === seat);
     const data = input.data;
@@ -46,39 +50,51 @@ function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input
 
 function gameOver({ battlefield, seats }: RoomState): GameResult {
   if (battlefield.phase === "playing") return { over: false };
+  const { mode, winner, score, tick, phase, baseAlive, enemyBaseAlive } = battlefield;
+  const roster = Object.entries(seats);
+  const winners = roster.filter(([seat]) => winner && teamFor(mode, seat) === winner);
   return {
     over: true,
     nextMatchPolicy: { mode: "close_room", timeoutMs: 0 },
     summary: {
-      durationSeconds: battlefield.tick / HZ,
-      scores: { [seats.p1]: battlefield.score, [seats.p2]: battlefield.score },
-      extra: { outcome: battlefield.phase, baseAlive: battlefield.baseAlive },
+      durationSeconds: tick / HZ,
+      scores: Object.fromEntries(roster.map(([, playerId]) => [playerId, score])),
+      ...(winners.length === 1 ? { winnerPlayerId: winners[0][1] } : {}),
+      extra: {
+        outcome: phase,
+        baseAlive,
+        ...(enemyBaseAlive !== undefined ? { enemyBaseAlive, winnerTeam: winner ?? null } : {}),
+      },
     },
   };
 }
 
-export const game: GameServer<RoomState> = {
-  manifest: () => ({
-    title: "Ironwood",
-    version: "0.1.0",
-    minPlayers: 2,
-    maxPlayers: 2,
-    tickRateHz: HZ,
-    persistentTable: false,
-  }),
-  init: initialize,
-  tick(ctx, state) {
-    if (state.battlefield.phase === "playing" && ctx.tick !== state.battlefield.tick + 1) {
-      throw new Error("The host supplied a non-contiguous simulation tick.");
-    }
-    const battlefield = step(state.battlefield, currentInputs(ctx, state));
-    return {
-      state: { ...state, battlefield },
-      persist: battlefield.phase !== "playing" || ctx.tick % checkpointInterval === 0,
-      joinable: false,
-    };
-  },
-  onPlayerJoin: (_player, state) => ({ state, joinable: false }),
-  onPlayerLeave: (_player, state) => ({ state, joinable: false }),
-  isGameOver: gameOver,
-};
+export function roomGame(mode: RoomMode): GameServer<RoomState> {
+  const capacity = seatsFor(mode).length;
+  return {
+    manifest: () => ({
+      title: "Ironwood",
+      version: "0.1.0",
+      minPlayers: capacity,
+      maxPlayers: capacity,
+      tickRateHz: HZ,
+      persistentTable: false,
+    }),
+    init: config => initialize(mode, config),
+    tick(ctx, state) {
+      if (state.battlefield.mode !== mode || (state.battlefield.phase === "playing"
+        && ctx.tick !== state.battlefield.tick + 1)) {
+        throw new Error("The host supplied state for a different mode or a non-contiguous simulation tick.");
+      }
+      const battlefield = step(state.battlefield, currentInputs(ctx, state));
+      return {
+        state: { ...state, battlefield },
+        persist: battlefield.phase !== "playing" || ctx.tick % checkpointInterval === 0,
+        joinable: false,
+      };
+    },
+    onPlayerJoin: (_player, state) => ({ state, joinable: false }),
+    onPlayerLeave: (_player, state) => ({ state, joinable: false }),
+    isGameOver: gameOver,
+  };
+}

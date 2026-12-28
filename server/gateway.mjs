@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 
-const sessionName = "ironwood-session";
+const reservationMs = 30_000;
+const abandonedMatchMs = 120_000;
+const cookieLifetimeMs = 600_000;
+const maxLocalSessions = 128;
 const wireLimit = 64 * 1024;
 const socketTickWindow = 120;
 
@@ -24,6 +27,9 @@ async function read(request) {
 
 export class LocalRoomGateway {
   sessions = new Map();
+  reservations = new Map();
+  nextPlayer = 1;
+  lastActivity = Date.now();
   eligible = new Set();
   admitted = new Set();
   sockets = new Map();
@@ -40,8 +46,12 @@ export class LocalRoomGateway {
   initialization;
   ws = new WebSocketServer({ noServer: true, maxPayload: wireLimit });
 
-  constructor({ gameId, capacity, tickRateHz, invoke, validateInput }) {
-    this.scope = { gameId, environment: "local.public", versionId: "local-v1" };
+  constructor({ gameId, capacity, tickRateHz, invoke, validateInput, mode = "coop", cookiePath = "/" }) {
+    this.sessionName = mode === "coop" ? "ironwood-session" : `ironwood-session-${mode}`;
+    this.playerPrefix = mode === "coop" ? "local-player" : `local-${mode}-player`;
+    this.cookiePath = cookiePath;
+    const versionId = mode === "coop" ? "local-v1" : `local-v1-${mode}`;
+    this.scope = { gameId, environment: "local.public", versionId };
     Object.assign(this, { capacity, tickRateHz, invoke, validateInput });
     this.server = createServer((request, response) => {
       void this.handle(request, response).catch(error => {
@@ -63,13 +73,56 @@ export class LocalRoomGateway {
 
   identify(request) {
     const value = request.headers.cookie?.split(";").map(cookie => cookie.trim())
-      .find(cookie => cookie.startsWith(`${sessionName}=`))?.slice(sessionName.length + 1);
-    return this.sessions.get(value);
+      .find(cookie => cookie.startsWith(`${this.sessionName}=`))?.slice(this.sessionName.length + 1);
+    const session = this.sessions.get(value);
+    if (session) session.lastUsed = Date.now();
+    return session?.player;
+  }
+
+  reserve(player, now) {
+    this.reservations.set(player, now + reservationMs);
+  }
+
+  expire(now) {
+    if (this.initialization) return;
+    if (this.activated && !this.gameResult.over) {
+      if (!this.sockets.size && now - this.lastActivity >= abandonedMatchMs) this.resetMatch();
+      else return;
+    }
+    for (const [token, { player, lastUsed }] of this.sessions) {
+      if (!this.eligible.has(player) && now - lastUsed >= cookieLifetimeMs) this.sessions.delete(token);
+    }
+    if (this.gameResult.over) return;
+    const expired = this.releaseReservations(now);
+    if (expired && this.state) this.retireUnstartedMatch();
+  }
+
+  releaseReservations(now) {
+    let expired = false;
+    for (const [player, until] of this.reservations) {
+      if (until > now || this.sockets.has(player)) continue;
+      this.reservations.delete(player);
+      this.eligible.delete(player);
+      this.admitted.delete(player);
+      expired = true;
+    }
+    return expired;
+  }
+
+  retireUnstartedMatch() {
+    const surviving = [...this.eligible];
+    for (const socket of this.sockets.values()) socket.terminate();
+    this.resetMatch();
+    for (const player of surviving) {
+      this.eligible.add(player);
+      this.reserve(player, Date.now());
+    }
   }
 
   resetMatch() {
     this.admitted.clear();
     this.eligible.clear();
+    this.reservations.clear();
     this.sockets.clear();
     this.pending.clear();
     this.roomId = randomUUID();
@@ -79,18 +132,27 @@ export class LocalRoomGateway {
     this.broadcasts = [];
     this.gameResult = { over: false };
     this.activated = false;
+    this.lastActivity = Date.now();
   }
 
   createSession(response, player) {
-    if (!player) {
-      if (this.sessions.size >= this.capacity) return send(response, 409, "The practice room is full.", "LOCAL_CAPACITY");
-      const cookie = randomUUID();
-      player = `local-player-${this.sessions.size + 1}`;
-      this.sessions.set(cookie, player);
-      response.setHeader("Set-Cookie", `${sessionName}=${cookie}; Path=/; HttpOnly; SameSite=Strict`);
-    }
+    const now = Date.now();
+    this.expire(now);
     if (this.gameResult.over) this.resetMatch();
+    if (!this.eligible.has(player) && this.eligible.size >= this.capacity) {
+      return send(response, 409, "The practice room is full.", "LOCAL_CAPACITY");
+    }
+    if (!player) {
+      if (this.sessions.size >= maxLocalSessions) {
+        return send(response, 429, "Too many local sessions. Try later.", "LOCAL_SESSION_LIMIT");
+      }
+      const cookie = randomUUID();
+      player = `${this.playerPrefix}-${this.nextPlayer++}`;
+      this.sessions.set(cookie, { player, lastUsed: now });
+      response.setHeader("Set-Cookie", `${this.sessionName}=${cookie}; Path=${this.cookiePath}; HttpOnly; SameSite=Strict`);
+    }
     this.eligible.add(player);
+    this.reserve(player, now);
     return send(response, 200, { authenticated: true });
   }
 
@@ -100,13 +162,14 @@ export class LocalRoomGateway {
       return send(response, 403, "Use the local game page.", "FORBIDDEN");
     }
     if (this.failed) return send(response, 503, "Restart the local room host.", "ROOM_UNAVAILABLE");
+    this.expire(Date.now());
     const player = this.identify(request);
     if (path === "/__local/session" && request.method === "POST") return this.createSession(response, player);
     if (!player || !this.eligible.has(player)) return send(response, 401, "Start a local room session first.", "UNAUTHORIZED");
     if (path === "/api/match" && request.method === "POST") return this.match(request, response, player);
     if (path === `/api/room/${this.roomId}/state` && request.method === "GET" && this.admitted.has(player)) {
       if (this.state) return send(response, 200, this.snapshot());
-      return send(response, 404, "The room is waiting for two players.", "ROOM_NOT_STARTED");
+      return send(response, 404, `The room is waiting for ${this.capacity} players.`, "ROOM_NOT_STARTED");
     }
     return send(response, 404, "Room route unavailable.", "NOT_FOUND");
   }
@@ -117,6 +180,7 @@ export class LocalRoomGateway {
       return send(response, 400, "The local room uses its fixed game configuration.", "INVALID_INPUT");
     }
     if (!this.eligible.has(player)) return send(response, 401, "Start a local room session first.", "UNAUTHORIZED");
+    this.reserve(player, Date.now());
     this.admitted.add(player);
     if (this.admitted.size === this.capacity && !this.state) {
       this.initialization ??= this.initialize().finally(() => { this.initialization = undefined; });
@@ -125,7 +189,7 @@ export class LocalRoomGateway {
     const ready = Boolean(this.state);
     return send(response, ready ? 200 : 202, {
       roomId: this.roomId, scope: this.scope, playerId: player, ready, status: ready ? "ready" : "waiting",
-      serverEndpoint: `/ws/room/${this.roomId}`,
+      serverEndpoint: `${this.cookiePath}ws/room/${this.roomId}`,
     });
   }
 
@@ -158,6 +222,7 @@ export class LocalRoomGateway {
   connectSocket(player, socket) {
     const previous = this.sockets.get(player);
     this.sockets.set(player, socket);
+    this.lastActivity = Date.now();
     this.pending.delete(player);
     if (previous?.readyState === 1) previous.close(1000, "Seat reconnected");
     if (this.sockets.size === this.capacity) this.activated = true;
@@ -167,6 +232,8 @@ export class LocalRoomGateway {
       if (this.sockets.get(player) === socket) {
         this.sockets.delete(player);
         this.pending.delete(player);
+        this.lastActivity = Date.now();
+        this.reserve(player, this.lastActivity);
       }
     });
     socket.send(JSON.stringify(this.snapshot()));
@@ -200,6 +267,7 @@ export class LocalRoomGateway {
   }
 
   async advance() {
+    this.expire(Date.now());
     if (this.failed || !this.activated || !this.sockets.size || this.gameResult.over) return;
     const tick = this.tick + 1;
     const inputs = [...this.pending].map(([playerId, data]) => ({ playerId, data }));
