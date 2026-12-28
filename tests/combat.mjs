@@ -130,7 +130,7 @@ test("waiting on the original map results in natural defeat in a two-player matc
   assert.ok(final.tick > HZ * 20 && final.tick < HZ * 60);
 });
 
-test("the same intents yield identical solo and coop replays without changing seed state", () => {
+test("the same intents yield identical solo and coop replays without mutating their starting state", () => {
   for (const mode of ["solo", "coop"]) {
     const state = createState(mode);
     const source = JSON.stringify(state);

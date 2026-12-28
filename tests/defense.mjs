@@ -31,7 +31,8 @@ test("four-player defense retains a shared depot and separate players", () => {
 
 test("four players clear a full defense through deterministic controls", () => {
   const win = playThrough("coop4", 0);
-  assert.deepEqual([win.phase, win.tick, win.score, win.baseAlive], ["won", 1201, 2400, true]);
-  assert.deepEqual(win.players.map(tank => tank.lives), [2, 3, 0, 1]);
+  assert.deepEqual([win.phase, win.tick, win.score, win.baseAlive], ["won", 1074, 2400, true]);
+  assert.deepEqual(win.players.map(tank => tank.lives), [3, 3, 1, 2]);
+  assert.deepEqual(win.players.map(tank => tank.level), [2, 3, 1, 1]);
   assert.deepEqual(playThrough("coop4", 0), win);
 });

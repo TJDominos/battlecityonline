@@ -1,13 +1,18 @@
 import { ROWS } from "./model.js";
 import type { Input, Mode, State, Tank } from "./model.js";
-import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, center, makeTank, moveTank } from "./arena.js";
+import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
 import { advanceCombat, fire } from "./combat.js";
 import { isVersus, seatsFor } from "./modes.js";
+import { PICKUP_REACH, advancePickups, playerCooldown } from "./pickups.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
 
 const PLAYER_SPEED = 3;
-const PLAYER_COOLDOWN = 9;
+
+interface PlayerAction {
+  player: Tank;
+  input: Input;
+}
 
 function newPlayer(id: string, column: number): Tank {
   return makeTank(id, center(column), center(ROWS - 1), "up", 3);
@@ -39,13 +44,51 @@ export function createState(mode: Mode, seed = 1): State {
   return state;
 }
 
-function advancePlayer(state: State, player: Tank, input?: Input): void {
-  if (player.lives === 0 || !input || input.seq <= player.lastSeq) return;
-  player.lastSeq = input.seq;
+function movePlayer(state: State, { player, input }: PlayerAction): void {
   if (input.dir) moveTank(state, player, input.dir, PLAYER_SPEED);
-  const newTap = input.fireSeq > player.lastFireSeq;
-  if ((input.fire || newTap) && fire(state, player, PLAYER_COOLDOWN) && newTap) {
-    player.lastFireSeq = input.fireSeq;
+}
+
+function movePlayers(state: State, actions: readonly PlayerAction[]): void {
+  const pickup = isVersus(state.mode) ? state.pickups[0] : undefined;
+  const contenders = pickup ? actions.filter(({ player, input }) => input.dir
+    && touchesTank(pickup.x, pickup.y, player, PICKUP_REACH + PLAYER_SPEED)) : [];
+  if (contenders.length < 2) {
+    for (const action of actions) movePlayer(state, action);
+    return;
+  }
+
+  for (const action of actions) {
+    if (!contenders.includes(action)) movePlayer(state, action);
+  }
+  // Each approach sees the same starting positions. Conflicting approaches hold both positions.
+  const moved = contenders.map(({ player, input }) => {
+    const next = { ...player };
+    movePlayer(state, { player: next, input });
+    return next;
+  });
+  for (const [index, next] of moved.entries()) {
+    const { player } = contenders[index];
+    player.dir = next.dir;
+    if (moved.some(other => other !== next && touchesTank(next.x, next.y, other, TANK_RADIUS * 2))) continue;
+    player.x = next.x;
+    player.y = next.y;
+  }
+}
+
+function advancePlayers(state: State, inputs: Readonly<Record<string, Input>>): void {
+  const actions: PlayerAction[] = [];
+  for (const player of state.players) {
+    const input = inputs[player.id];
+    if (player.lives === 0 || !input || input.seq <= player.lastSeq) continue;
+    player.lastSeq = input.seq;
+    actions.push({ player, input });
+  }
+  movePlayers(state, actions);
+  for (const { player, input } of actions) {
+    const newTap = input.fireSeq > player.lastFireSeq;
+    if ((input.fire || newTap) && fire(state, player, playerCooldown(player)) && newTap) {
+      player.lastFireSeq = input.fireSeq;
+    }
   }
 }
 
@@ -53,6 +96,11 @@ function nextTank(tank: Tank): Tank {
   const next = { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
   if (tank.respawnTicks !== undefined) next.respawnTicks = Math.max(0, tank.respawnTicks - 1);
   if (tank.shieldTicks !== undefined) next.shieldTicks = Math.max(0, tank.shieldTicks - 1);
+  if (tank.rapidTicks !== undefined) next.rapidTicks = Math.max(0, tank.rapidTicks - 1);
+  if (tank.pickupTicks !== undefined) {
+    next.pickupTicks = Math.max(0, tank.pickupTicks - 1);
+    if (next.pickupTicks === 0) delete next.pickupKind;
+  }
   return next;
 }
 
@@ -66,11 +114,12 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
     enemies: state.enemies.map(nextTank),
     bullets: state.bullets.map(bullet => ({ ...bullet })),
     effects: state.effects.filter(effect => effect.ttl > 1).map(effect => ({ ...effect, ttl: effect.ttl - 1 })),
-    pickups: state.pickups.map(pickup => ({ ...pickup })),
+    pickups: state.pickups.filter(pickup => pickup.ttl > 1).map(pickup => ({ ...pickup, ttl: pickup.ttl - 1 })),
   };
-  for (const player of next.players) advancePlayer(next, player, inputs[player.id]);
+  advancePlayers(next, inputs);
   const versus = isVersus(next.mode);
   if (!versus) advanceEnemies(next);
+  advancePickups(next);
   advanceCombat(next);
   if (versus) {
     resolveVersus(next);

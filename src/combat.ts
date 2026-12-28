@@ -2,6 +2,7 @@ import { COLS, ROWS, TILE } from "./model.js";
 import type { Bullet, State, Tank } from "./model.js";
 import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn } from "./arena.js";
 import { isVersus, teamFor } from "./modes.js";
+import { loseProgress } from "./pickups.js";
 import { queueRespawn } from "./versus.js";
 
 const PROJECTILE_SPEED = 8;
@@ -59,18 +60,25 @@ function hitBase(state: State, bullet: Bullet, tile: "B" | "C"): void {
   explode(state, bullet.x, bullet.y, damageAmber || damageCyan ? 16 : 5);
 }
 
+function absorbPlayerHit(state: State, tank: Tank, bullet: Bullet): boolean {
+  if ((tank.shieldTicks ?? 0) === 0) {
+    if (!tank.armor) return false;
+    tank.armor = false;
+  }
+  explode(state, bullet.x, bullet.y, 5);
+  return true;
+}
+
 function hitOpponent(state: State, bullet: Bullet): boolean {
   const ownerTeam = teamFor(state.mode, bullet.owner);
   if (ownerTeam === null) return false;
   const target = state.players.find(tank => teamFor(state.mode, tank.id) !== ownerTeam
     && touchesTank(bullet.x, bullet.y, tank, TANK_RADIUS + 1));
   if (!target) return false;
-  if ((target.shieldTicks ?? 0) > 0) {
-    explode(state, bullet.x, bullet.y, 5);
-  } else {
-    explode(state, target.x, target.y, 13);
-    queueRespawn(target);
-  }
+  if (absorbPlayerHit(state, target, bullet)) return true;
+  explode(state, target.x, target.y, 13);
+  loseProgress(target);
+  queueRespawn(target);
   return true;
 }
 
@@ -80,10 +88,13 @@ function hitTank(state: State, bullet: Bullet): boolean {
   const targets = hostile ? state.players : state.enemies;
   const target = targets.find(tank => touchesTank(bullet.x, bullet.y, tank, TANK_RADIUS + 1));
   if (target === undefined) return false;
+  if (hostile && absorbPlayerHit(state, target, bullet)) return true;
   explode(state, target.x, target.y, 13);
   target.lives--;
-  if (hostile && target.lives > 0) tryRespawn(state, target);
-  if (!hostile && target.lives === 0) state.score += 100;
+  if (hostile) {
+    loseProgress(target);
+    if (target.lives > 0) tryRespawn(state, target);
+  } else if (target.lives === 0) state.score += 100;
   return true;
 }
 

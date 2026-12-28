@@ -24,6 +24,15 @@ export function isBattleInput(data: unknown): data is Input {
     && typeof fireSeq === "number" && Number.isSafeInteger(fireSeq) && fireSeq >= -1;
 }
 
+function matchSeed({ matchId, options }: MatchConfig): number {
+  const root = options?.randomSeed;
+  const source = typeof root === "string" && /^[0-9a-f]{64}$/.test(root) ? `${matchId}:${root}` : matchId;
+  // FNV-1a folds the server-provided match identity into the replay seed.
+  let seed = 2166136261;
+  for (const byte of new TextEncoder().encode(source)) seed = Math.imul(seed ^ byte, 16777619);
+  return seed >>> 0;
+}
+
 function initialize(mode: RoomMode, config: MatchConfig): { state: RoomState; joinable: false } {
   const roster = seatsFor(mode);
   if (config.players.length !== roster.length || new Set(config.players).size !== roster.length
@@ -31,7 +40,7 @@ function initialize(mode: RoomMode, config: MatchConfig): { state: RoomState; jo
     throw new Error("The match needs the configured number of distinct admitted players.");
   }
   const seats = Object.fromEntries(roster.map((seat, index) => [seat, config.players[index]]));
-  return { state: { battlefield: createState(mode), seats }, joinable: false };
+  return { state: { battlefield: createState(mode, matchSeed(config)), seats }, joinable: false };
 }
 
 function currentInputs(ctx: TickContext, state: RoomState): Record<string, Input> {
