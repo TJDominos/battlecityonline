@@ -105,8 +105,9 @@ function classicArrays(value: Record<string, unknown>, mode: Mode): boolean {
 }
 
 function campaignFields(value: unknown): value is Campaign {
-  return isRecord(value) && allowedKeys(value, ["stage", "startTick", "startScore", "advanceTicks", "pack"])
+  return isRecord(value) && allowedKeys(value, ["stage", "firstStage", "startTick", "startScore", "advanceTicks", "pack"])
     && isInteger(value.stage, 1, STAGE_COUNT) && typeof value.pack === "string"
+    && (!("firstStage" in value) || isInteger(value.firstStage, 1, STAGE_COUNT))
     && isInteger(value.startTick) && isInteger(value.startScore)
     && isInteger(value.advanceTicks, 0, STAGE_BREAK_TICKS);
 }

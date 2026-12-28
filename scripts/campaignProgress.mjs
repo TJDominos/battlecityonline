@@ -56,18 +56,28 @@ function checkCampaignRoute() {
   return { lastBreak, second, battle };
 }
 
+function minimumClearTicks(mode) {
+  return (defenseCount(mode) - initialDeployment(mode)) * reinforcementInterval(mode);
+}
+
+function clearStage(state) {
+  const total = defenseCount(state.mode);
+  return step({
+    ...state, tick: state.campaign.startTick + minimumClearTicks(state.mode),
+    score: state.campaign.startScore + total * POINTS_PER_ENEMY,
+    remaining: 0, enemies: [], classic: { ...state.classic, spawned: total },
+  }, {});
+}
+
 function checkFinalStage() {
   const initial = createCampaign("solo");
-  const total = defenseCount(initial.mode);
-  const minimumClear = (total - initialDeployment(initial.mode)) * reinforcementInterval(initial.mode);
+  const minimumClear = minimumClearTicks(initial.mode);
   const startTick = (STAGE_COUNT - 1) * (minimumClear + STAGE_BREAK_TICKS);
-  const startScore = (STAGE_COUNT - 1) * total * POINTS_PER_ENEMY;
-  const terminal = step({
-    ...initial, tick: startTick + minimumClear, tiles: stageTiles(STAGE_COUNT),
+  const startScore = (STAGE_COUNT - 1) * defenseCount(initial.mode) * POINTS_PER_ENEMY;
+  const terminal = clearStage({
+    ...initial, tiles: stageTiles(STAGE_COUNT),
     campaign: { ...initial.campaign, stage: STAGE_COUNT, startScore, startTick },
-    score: startScore + total * POINTS_PER_ENEMY,
-    remaining: 0, enemies: [], classic: { ...initial.classic, spawned: total },
-  }, {});
+  });
   const final = roundTrip(terminal);
   assert.equal(terminal.phase, "won");
   assert.equal(terminal.campaign.advanceTicks, 0);
@@ -77,8 +87,45 @@ function checkFinalStage() {
   assert.deepEqual(final.summary.leaderboards, []);
 }
 
+function rejectCheckpoints(corruptions) {
+  for (const [state, corrupt] of corruptions) {
+    const input = roundTrip(state);
+    corrupt(input.data.state);
+    assert.equal(readCheckpoint(input), undefined, corrupt.toString());
+    assert.equal(captureCheckpoint(input.data.state), undefined, corrupt.toString());
+  }
+}
+
+function checkSelectedStart() {
+  const initial = createCampaign("solo", 4, undefined, 7);
+  roundTrip(initial);
+  const cleared = clearStage(initial);
+  Object.assign(cleared.players[0], { lives: 4, level: 2 });
+  const next = replay(cleared, STAGE_BREAK_TICKS);
+  const stageScore = defenseCount(initial.mode) * POINTS_PER_ENEMY;
+  assert.deepEqual(next.campaign, {
+    ...initial.campaign, stage: 8, startTick: cleared.tick + STAGE_BREAK_TICKS, startScore: stageScore,
+  });
+  assert.deepEqual([next.score, next.players[0].lives, next.players[0].level], [stageScore, 4, 2]);
+  rejectCheckpoints([
+    ...[0, 8, STAGE_COUNT + 1, 7.5, null, "7"].map(firstStage => [initial, state => { state.campaign.firstStage = firstStage; }]),
+    [initial, state => { state.tick++; state.campaign.startTick++; }],
+    [initial, state => { state.score += stageScore; state.campaign.startScore += stageScore; }],
+    [initial, state => { state.players[0].lives++; }],
+    [initial, state => { state.players[0].level++; }],
+    [next, state => { state.players[0].lives = 7; }],
+    [next, state => { state.tick = 1; state.campaign.startTick = 1; }],
+  ]);
+  const last = createCampaign("solo", 4, undefined, STAGE_COUNT);
+  roundTrip(last);
+  const final = roundTrip(clearStage(last));
+  assert.equal(final.data.resumable, false);
+  assert.deepEqual(final.summary.milestones, ["solo_cleared"]);
+  assert.equal(final.summary.score, stageScore);
+}
+
 function checkRejections(second, battle, lastBreak) {
-  const corruptions = [
+  rejectCheckpoints([
     [second, state => { state.campaign.stage = 36; }],
     [second, state => { state.campaign.pack = "unknown"; }],
     [second, state => { state.campaign.startTick = 0; }],
@@ -99,13 +146,7 @@ function checkRejections(second, battle, lastBreak) {
     [lastBreak, state => { state.campaign.advanceTicks = 0; }],
     [lastBreak, state => { state.phase = "won"; }],
     [lastBreak, state => { state.baseAlive = false; }],
-  ];
-  for (const [state, corrupt] of corruptions) {
-    const input = roundTrip(state);
-    corrupt(input.data.state);
-    assert.equal(readCheckpoint(input), undefined, corrupt.toString());
-    assert.equal(captureCheckpoint(input.data.state), undefined, corrupt.toString());
-  }
+  ]);
   const priorAwards = structuredClone(second);
   priorAwards.players[0].lives = 6;
   roundTrip(priorAwards);
@@ -122,7 +163,7 @@ function authoredPack(label) {
 
 async function checkPackBoundaries({ fixture, hostStore, localStore }) {
   const pack = registerStagePack(authoredPack("Authored"));
-  const state = createCampaign("solo", 4, pack);
+  const state = createCampaign("solo", 4, pack, 7);
   const input = roundTrip(state, true);
   assert.equal(captureCheckpoint(state), undefined);
   assert.equal(readCheckpoint(input), undefined);
@@ -179,6 +220,7 @@ async function checkStageAutosave({ fixture, hostStore, localStore }, lastBreak,
 export async function checkCampaignProgress(stores) {
   const { lastBreak, second, battle } = checkCampaignRoute();
   checkFinalStage();
+  checkSelectedStart();
   checkRejections(second, battle, lastBreak);
   await checkStageAutosave(stores, lastBreak, second);
   await checkPackBoundaries(stores);

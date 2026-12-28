@@ -50,9 +50,9 @@ export function createState(mode: Mode, seed = 1): State {
   return state;
 }
 
-export function createCampaign(mode: Mode, seed = 1, pack = DEFAULT_PACK): State {
+export function createCampaign(mode: Mode, seed = 1, pack = DEFAULT_PACK, firstStage = 1): State {
   const state = createState(mode, seed);
-  return isVersus(mode) ? state : startStage(state, 1, pack);
+  return isVersus(mode) ? state : startStage(state, firstStage, pack, firstStage);
 }
 
 function movePlayer(state: State, { player, input }: PlayerAction): void {

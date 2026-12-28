@@ -12,13 +12,15 @@ function sameTank(actual: Tank, expected: Tank): boolean {
   return keys.length === Object.keys(expected).length && keys.every(key => actual[key] === expected[key]);
 }
 
-function freshPlayer(actual: Tank, expected: Tank, stage: number): boolean {
-  if (stage === 1) return sameTank(actual, expected);
+function freshPlayer(actual: Tank, expected: Tank, completedStages: number): boolean {
+  if (completedStages === 0) return sameTank(actual, expected);
   const { lives, level, lastSeq, lastFireSeq } = actual;
   return sameTank(actual, { ...expected, lives, level, lastSeq, lastFireSeq });
 }
 
-function freshStage(state: State, classic: ClassicDefense, campaign: Campaign, tiles: readonly string[]): boolean {
+function freshStage(
+  state: State, classic: ClassicDefense, campaign: Campaign, tiles: readonly string[], completedStages: number,
+): boolean {
   const fresh = createState(state.mode, state.seed);
   return state.phase === "playing" && state.baseAlive && state.score === campaign.startScore
     && classic.freezeTicks === 0 && classic.shovelTicks === 0
@@ -26,18 +28,18 @@ function freshStage(state: State, classic: ClassicDefense, campaign: Campaign, t
     && tiles.every((row, index) => state.tiles[index] === row)
     && state.enemies.length === fresh.enemies.length
     && state.enemies.every((enemy, index) => sameTank(enemy, fresh.enemies[index]))
-    && state.players.every((player, index) => freshPlayer(player, fresh.players[index], campaign.stage));
+    && state.players.every((player, index) => freshPlayer(player, fresh.players[index], completedStages));
 }
 
-function legalTiming(state: State, classic: ClassicDefense, campaign: Campaign): boolean {
+function legalTiming(state: State, classic: ClassicDefense, campaign: Campaign, completedStages: number): boolean {
   const initial = initialDeployment(state.mode);
   const interval = reinforcementInterval(state.mode);
   const minimumClear = (defenseCount(state.mode) - initial) * interval;
   const elapsed = stageTick(state);
   const cleared = state.enemies.length === 0 && state.remaining === 0;
   const intermission = cleared && !defenseLoss(state) && campaign.stage < STAGE_COUNT;
-  if (campaign.stage === 1 ? campaign.startTick !== 0
-    : campaign.startTick < (campaign.stage - 1) * (minimumClear + STAGE_BREAK_TICKS)) return false;
+  if (completedStages === 0 ? campaign.startTick !== 0
+    : campaign.startTick < completedStages * (minimumClear + STAGE_BREAK_TICKS)) return false;
   if (elapsed < 0 || classic.spawned > initial + Math.floor(elapsed / interval)) return false;
   if (!intermission) return campaign.advanceTicks === 0;
   const frozen = STAGE_BREAK_TICKS - campaign.advanceTicks;
@@ -47,16 +49,16 @@ function legalTiming(state: State, classic: ClassicDefense, campaign: Campaign):
 export function campaignDefense(
   state: State, classic: ClassicDefense, campaign: Campaign, allowLocalCampaign: boolean,
 ): boolean {
-  const { stage, pack, startScore } = campaign;
-  const previousStages = stage - 1;
+  const { stage, pack, startScore, firstStage = 1 } = campaign;
+  const completedStages = stage - firstStage;
   if (pack !== DEFAULT_PACK && (!allowLocalCampaign || state.mode !== "solo" || !hasStagePack(pack))) return false;
-  if (startScore !== previousStages * defenseCount(state.mode) * POINTS_PER_ENEMY
-    || !legalTiming(state, classic, campaign)) return false;
+  if (completedStages < 0 || startScore !== completedStages * defenseCount(state.mode) * POINTS_PER_ENEMY
+    || !legalTiming(state, classic, campaign, completedStages)) return false;
   const tiles = stageTiles(stage, pack);
   return classicDefense(state, classic, {
     tiles,
     startScore,
-    previousLifeAwards: previousStages * CARRIER_NUMBERS.length,
+    previousLifeAwards: completedStages * CARRIER_NUMBERS.length,
     clearedPhase: stage === STAGE_COUNT ? "won" : "playing",
-  }) && (stageTick(state) !== 0 || freshStage(state, classic, campaign, tiles));
+  }) && (stageTick(state) !== 0 || freshStage(state, classic, campaign, tiles, completedStages));
 }

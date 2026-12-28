@@ -76,6 +76,8 @@ export interface ClassicDefense {
 export interface Campaign {
   /** One-based stage number within the pack. */
   stage: number;
+  /** One-based starting stage, omitted for a run that starts at stage 1. */
+  firstStage?: number;
   startTick: number;
   startScore: number;
   advanceTicks: number;

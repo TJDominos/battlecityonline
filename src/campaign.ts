@@ -6,11 +6,13 @@ export function stageTick(state: State): number {
   return state.tick - (state.campaign?.startTick ?? 0);
 }
 
-export function startStage(fresh: State, stage: number, pack: string): State {
+export function startStage(fresh: State, stage: number, pack: string, firstStage = 1): State {
+  const campaign: Campaign = { stage, pack, startTick: fresh.tick, startScore: fresh.score, advanceTicks: 0 };
+  if (firstStage > 1) campaign.firstStage = firstStage;
   return {
     ...fresh,
     tiles: stageTiles(stage, pack),
-    campaign: { stage, pack, startTick: fresh.tick, startScore: fresh.score, advanceTicks: 0 },
+    campaign,
   };
 }
 
@@ -24,7 +26,7 @@ export function advanceStageBreak(state: State, campaign: Campaign, newBattlefie
     const { lives, level, lastSeq, lastFireSeq } = state.players[index];
     return { ...tank, lives, level, lastSeq, lastFireSeq };
   });
-  return startStage({ ...fresh, tick, score: state.score, players }, campaign.stage + 1, campaign.pack);
+  return startStage({ ...fresh, tick, score: state.score, players }, campaign.stage + 1, campaign.pack, campaign.firstStage);
 }
 
 export function resolveDefense(state: State): void {
