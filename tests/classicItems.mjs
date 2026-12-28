@@ -214,3 +214,25 @@ test("a rebuilt wall leaves an occupied breach open if every relocation tile is 
   const soft = wait(hard, SHOVEL_TICKS);
   assert.deepEqual([soft.tiles[11][5], soft.tiles[11][6], soft.classic.shovelTicks], [".", "#", 0]);
 });
+
+test("four-player claims use the closest pilot, keep ties waiting, and grant one item per pilot", () => {
+  const state = quietDefense("coop4");
+  const [first, second, third, fourth] = state.players;
+  Object.assign(first, { x: center(2) + 7, y: center(3) });
+  Object.assign(second, { x: first.x + 20, y: first.y });
+  Object.assign(third, { x: center(8) - 11, y: center(3) });
+  Object.assign(fourth, { x: center(8) + 11, y: third.y });
+  state.pickups = [
+    { x: first.x, y: first.y, kind: "star", ttl: 10 },
+    { x: first.x + 8, y: first.y, kind: "life", ttl: 10 },
+    { x: center(8), y: third.y, kind: "helmet", ttl: 10 },
+  ];
+
+  const result = step(state, {});
+  assert.deepEqual(result.players.map(tank => tank.pickupKind), ["star", undefined, undefined, undefined]);
+  assert.deepEqual(result.pickups, state.pickups.slice(1).map(pickup => ({ ...pickup, ttl: 9 })));
+
+  const next = step(result, { p4: intent(result.tick, "right") });
+  assert.deepEqual(next.players.map(tank => tank.pickupKind), ["life", undefined, "helmet", undefined]);
+  assert.deepEqual(next.pickups, []);
+});

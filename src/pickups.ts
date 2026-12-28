@@ -1,6 +1,6 @@
 import { DELTA, DIRECTIONS, PLAYER_COLUMNS, canSpawn, cellAt, center, makeTank, passable } from "./arena.js";
-import { CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
-import type { Pickup, PickupKind, State, Tank } from "./model.js";
+import { CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_SQUAD_PICKUPS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
+import type { ClassicDefense, ClassicKind, Pickup, PickupKind, State, Tank } from "./model.js";
 import { applyClassicPickup, isClassicKind, isShovelCell } from "./classicItems.js";
 import { isVersus } from "./modes.js";
 
@@ -62,13 +62,33 @@ function reachableCells(state: State): Cell[] {
   return queue;
 }
 
-export function dropClassicPickup(state: State): void {
+function placeClassicPickup(state: State, replace: boolean): boolean {
   const cells = reachableCells(state).filter(cell => !isShovelCell(cell.column, cell.row) && available(state, cell));
-  if (cells.length === 0) return;
+  if (cells.length === 0) return false;
   const cell = cells[randomIndex(state, cells.length)];
   const kind = CLASSIC_KINDS[randomIndex(state, CLASSIC_KINDS.length)];
-  state.pickups = [];
+  if (replace) state.pickups = [];
   addPickup(state, cell, kind);
+  return true;
+}
+
+function refillSquadPickups(state: State, classic: ClassicDefense): void {
+  let pending = classic.pendingDrops ?? 0;
+  while (pending > 0 && state.pickups.length < MAX_SQUAD_PICKUPS && placeClassicPickup(state, false)) {
+    pending--;
+  }
+  if (pending > 0) classic.pendingDrops = pending;
+  else delete classic.pendingDrops;
+}
+
+export function dropClassicPickup(state: State): void {
+  const { classic } = state;
+  if (state.mode !== "coop4" || !classic) {
+    placeClassicPickup(state, true);
+    return;
+  }
+  classic.pendingDrops = (classic.pendingDrops ?? 0) + 1;
+  refillSquadPickups(state, classic);
 }
 
 function deployDefenseWave(state: State): void {
@@ -151,13 +171,37 @@ function collector(players: readonly Tank[], pickup: Pickup, classic = false): T
   return nearest;
 }
 
+function grantClassicPickup(state: State, tank: Tank, kind: ClassicKind): void {
+  applyClassicPickup(state, tank, kind);
+  markPickup(tank, kind);
+}
+
+function collectSquadPickups(state: State, classic: ClassicDefense): ClassicKind | undefined {
+  const claims = new Map<Tank, ClassicKind>();
+  // Resolve claims from the same positions before an effect can move a tank.
+  state.pickups = state.pickups.filter(pickup => {
+    if (!isClassicKind(pickup.kind)) return true;
+    const tank = collector(state.players, pickup, true);
+    if (!tank || claims.has(tank)) return true;
+    claims.set(tank, pickup.kind);
+    return false;
+  });
+  let collected: ClassicKind | undefined;
+  for (const [tank, kind] of claims) {
+    grantClassicPickup(state, tank, kind);
+    if (!collected || kind === "grenade") collected = kind;
+  }
+  refillSquadPickups(state, classic);
+  return collected;
+}
+
 export function collectClassicPickup(state: State): PickupKind | undefined {
+  if (state.mode === "coop4" && state.classic) return collectSquadPickups(state, state.classic);
   const [pickup] = state.pickups;
   if (!pickup || !isClassicKind(pickup.kind)) return;
   const tank = collector(state.players, pickup, true);
   if (!tank) return;
-  applyClassicPickup(state, tank, pickup.kind);
-  markPickup(tank, pickup.kind);
+  grantClassicPickup(state, tank, pickup.kind);
   state.pickups = [];
   return pickup.kind;
 }
