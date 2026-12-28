@@ -4,6 +4,7 @@ import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, projectileSpeed } from "../.loca
 import { COLS, ROWS, TILE } from "../.local/tests/model.js";
 import { createCampaign, step } from "../.local/tests/simulation.js";
 import { stageName } from "../.local/tests/stages.js";
+import { isBrick, isSteel, occupiesPoint, outsideField } from "../.local/tests/terrain.js";
 
 const COMMANDS = [null, ...DIRECTIONS];
 const INPUT_VARIANTS = COMMANDS.length * 2;
@@ -19,6 +20,9 @@ const PROFILES = [
     hunt: 1.25, caution: 1.4, roam: 1.8, lane: 4, ticks: 6, aggressive: false,
     guard: { start: 610, row: 9, weight },
   })),
+  ...[4, 6, 8].map(ticks => ({
+    hunt: 2, caution: 0.8, roam: 2, lane: 4, ticks, aggressive: false, depotWeight: 2,
+  })),
 ];
 const MOVE_TICKS = 7;
 const CELL_COUNT = COLS * ROWS;
@@ -28,8 +32,14 @@ const DEPOT_CENTER = Math.floor(COLS / 2);
 const LAST_ENEMIES_TO_CHASE = 2;
 const DEPOT_COLUMNS = [5, 6, 7];
 const DEPOT_WALL_ROW = ROWS - 2;
+const DEPOT_X = center(DEPOT_CENTER);
+const DEFENSE_START = 600;
 const LIFE_VALUE = 1600;
 const LEVEL_VALUE = 250;
+
+function blocksShot(tile, x, y) {
+  return tile === "B" || ((isBrick(tile) || isSteel(tile)) && occupiesPoint(tile, x, y));
+}
 
 function safeFire(state, dir) {
   const [tank] = state.players;
@@ -39,9 +49,10 @@ function safeFire(state, dir) {
     const y = tank.y + dy * offset;
     const col = Math.floor(x / TILE);
     const row = Math.floor(y / TILE);
+    if (outsideField(x, y)) return true;
     const tile = cellAt(state.tiles, x, y);
-    if (DEPOT_COLUMNS.includes(col) && row >= DEPOT_WALL_ROW && tile === "#") return false;
-    if (tile === "#" || tile === "X" || tile === "B") return true;
+    if (!blocksShot(tile, x, y)) continue;
+    return !isBrick(tile) || !DEPOT_COLUMNS.includes(col) || row < DEPOT_WALL_ROW;
   }
   return true;
 }
@@ -72,8 +83,9 @@ function projectedHit(state, x, y, dir, target, speed, margin = TANK_RADIUS) {
   const across = Math.abs((target.x - x) * dy - (target.y - y) * dx);
   if (ahead < -margin || across > margin) return Infinity;
   for (let offset = 1; offset <= ahead; offset += 3) {
-    const tile = cellAt(state.tiles, x + offset * dx, y + offset * dy);
-    if (tile === "#" || tile === "X" || tile === "B") return Infinity;
+    const shotX = x + offset * dx;
+    const shotY = y + offset * dy;
+    if (blocksShot(cellAt(state.tiles, shotX, shotY), shotX, shotY)) return Infinity;
   }
   return Math.max(0, ahead - margin) / speed;
 }
@@ -134,8 +146,10 @@ function cellIndex(x, y) {
 function travelCost(state, index) {
   const [tank] = state.players;
   const tile = state.tiles[Math.floor(index / COLS)][index % COLS];
-  if (tile === "B" || tile === "~" || (tile === "X" && tank.level < CLASSIC_LEVELS)) return Infinity;
-  if (tile === "#" || tile === "X") return 2.8;
+  const wholeSteel = tile === "X" || tile === "=";
+  if (tile === "B" || tile === "~" || (wholeSteel && tank.level < CLASSIC_LEVELS)) return Infinity;
+  // The search may approach a half wall off center. Simulation decides whether the tank fits.
+  if (isBrick(tile) || isSteel(tile)) return 2.8;
   return 1;
 }
 
@@ -185,6 +199,10 @@ function guardObjective(state, profile) {
   return { distances: gridDistances(state, spot), weight: profile.guard.weight };
 }
 
+function depotDistance(tank) {
+  return Math.abs(tank.x - DEPOT_X) + center(ROWS - 1) - tank.y;
+}
+
 function target(state, profile, stagnation) {
   const [tank] = state.players;
   const guard = guardObjective(state, profile);
@@ -193,10 +211,13 @@ function target(state, profile, stagnation) {
   if (pickup && (pickup.kind === "life" || (pickup.kind === "star" && tank.level < CLASSIC_LEVELS))) {
     return { distances: gridDistances(state, cellIndex(pickup.x, pickup.y)), weight: 1.2 };
   }
+  const elapsed = state.tick - state.campaign.startTick;
+  const depotWeight = elapsed >= DEFENSE_START ? profile.depotWeight ?? 0 : 0;
   const candidates = state.enemies.map(enemy => {
     const distances = gridDistances(state, cellIndex(enemy.x, enemy.y));
-    return { distances, distance: weightedDistance(tank, distances) };
-  }).sort((left, right) => left.distance - right.distance);
+    const distance = weightedDistance(tank, distances);
+    return { distances, distance, priority: distance + depotWeight * depotDistance(enemy) };
+  }).sort((left, right) => left.priority - right.priority);
   const closest = candidates[0];
   if (closest) return { distances: closest.distances, weight: closest.distance <= HUNT_RANGE ? profile.hunt : 0.8 };
   return { distances: gridDistances(state, (ROWS - 4) * COLS + profile.lane), weight: stagnation > 60 ? 0.5 : 0.25 };
