@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { expect } from "@playwright/test";
+import { AMBER, CYAN, colorCenter } from "./feedback.mjs";
 import { hold, observe, tank } from "./profile.mjs";
 
+const shell = [255, 241, 212];
 const middle = 208;
 const boardSize = 416;
 const mirrored = { KeyW: "KeyS", KeyA: "KeyD", KeyD: "KeyA" };
@@ -34,7 +36,7 @@ export async function driveBaseAttack(clients, winner) {
 export async function retreatToFlanks([amber, cyan]) {
   const moveAmber = driver(amber, "p1", false);
   const moveCyan = driver(cyan, "p2", false);
-  // Clear the pickup lane so enemies can advance toward both tanks and the depot.
+  // Leave the depot lane open so live enemies can reach the objective.
   await moveAmber("KeyS", "y", boardSize - 16, false);
   await moveAmber("KeyA", "x", 16, true);
   await moveCyan("KeyS", "y", boardSize - 16, false);
@@ -126,32 +128,29 @@ async function checkFreshStar(clients, client, seat) {
   await expect(client.page.locator("#loadout")).toContainText(/Star shield \d\.\ds/);
 }
 
-export async function collectDefenseStars(clients) {
-  for (const [index, client] of clients.entries()) {
-    const seat = "p" + (index + 1);
-    const alreadyCollected = tank(client, seat)?.level === 2;
-    await hold(client.page, [index % 2 ? "ArrowUp" : "KeyW"], async () => {
-      await checkUpgrade(clients, client, seat, "star");
-      if (!alreadyCollected) await checkFreshStar(clients, client, seat);
-    });
-  }
-}
-
-export async function checkLocalUpgrades(page) {
-  const loadout = page.locator("#loadout");
-  await page.locator("#solo").click();
-  await hold(page, ["KeyW"], () => expect(loadout).toContainText("Amber Lv 2"));
-  await page.screenshot({ path: ".local/ironwood-solo-upgrade.png" });
-  await page.locator("#menu").click();
+export async function checkLocalCoop(page) {
   await page.locator("#coop").click();
   await expect(page.locator("#p1-lives-label")).toHaveText("P1 lives");
   await expect(page.locator("#p1-lives")).toHaveText("3/3");
   await expect(page.locator("#p2-lives")).toHaveText("3/3");
   await expect(page.locator("#p2-lives")).toBeVisible();
-  await hold(page, ["KeyW", "ArrowUp"], async () => {
-    await expect(loadout).toContainText("Amber Lv 2");
-    await expect(loadout).toContainText("Cyan Lv 2");
+  await expect(page.locator("#enemies")).toHaveText("20");
+  const loadout = page.locator("#loadout");
+  await expect(loadout).toContainText("Amber Lv 1");
+  await expect(loadout).toContainText("Cyan Lv 1");
+  const amber = await colorCenter(page, AMBER);
+  const cyan = await colorCenter(page, CYAN);
+  assert.ok(amber && cyan);
+  await hold(page, ["KeyW", "ArrowUp", "Space", "Enter"], async () => {
+    await Promise.all([
+      observe(async () => (await colorCenter(page, AMBER))?.y).toBeLessThan(amber.y - 5),
+      observe(async () => (await colorCenter(page, CYAN))?.y).toBeLessThan(cyan.y - 5),
+      observe(() => colorCenter(page, shell, { x: 132, y: 280, width: 24, height: 94 })).not.toBeNull(),
+      observe(() => colorCenter(page, shell, { x: 260, y: 280, width: 24, height: 94 })).not.toBeNull(),
+    ]);
   });
-  await page.screenshot({ path: ".local/ironwood-local-coop-upgrades.png" });
+  await expect(loadout).toContainText("Amber Lv 1");
+  await expect(loadout).toContainText("Cyan Lv 1");
+  await page.screenshot({ path: ".local/ironwood-local-coop.png" });
   await page.locator("#menu").click();
 }

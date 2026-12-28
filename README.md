@@ -43,11 +43,12 @@ everyone can return to the menu and rejoin for a new match.
 
 Touchscreens support moving and firing together. In landscape, use the
 left thumb for directions and the right thumb for Fire. Same-screen
-co-op shows Amber above Cyan. Shots destroy brick, steel blocks shots,
-and water blocks tanks.
+co-op shows Amber above Cyan. Shots destroy brick, and water blocks tanks.
+In defense, a level-four shot can also break steel inside the arena.
 
-In Solo and co-op, each player starts with three lives, including the
-current tank. Same-screen co-op shows both players' lives. Online co-op
+Solo, local co-op, and two-player room co-op each have 20 enemies.
+Four-player room co-op has 24. Each player starts with three lives,
+including the current tank. Same-screen co-op shows both players' lives. Online co-op
 shows your lives and the team's remaining total. The match ends if enemy
 fire destroys the depot or all players run out of lives. The result names
 the cause and keeps the final score, enemy count, and base status visible.
@@ -61,12 +62,36 @@ ends when it fires.
 
 ## Upgrades and saves
 
-Solo and co-op start with stars ahead of the players. Competitive rooms
-start with one random pickup at the center and keep the next drops there.
-Collect stars to improve firing speed and protect your tank for three
-seconds. Firing during the countdown keeps the star shield active, and
-another star refreshes it. A star at maximum level also gives rapid fire.
-Collect armor to absorb one hit, or bolts for temporary rapid fire.
+In new defense games, the 4th, 11th, and 18th deployed enemy tanks are
+flashing carriers. Destroy a carrier to reveal a pickup on reachable
+ground for up to 10 seconds. The **Defense power-ups** guide shows the six items.
+
+| Pickup | Defense effect |
+| --- | --- |
+| Star | Level 2 gives faster shells, level 3 permits two shots in flight, and level 4 breaks steel. Losing a tank resets its level to 1. |
+| Helmet | Makes the collecting tank temporarily invincible, including while firing. |
+| Clock | Temporarily pauses enemy movement, fire, and reinforcements. |
+| Shovel | Temporarily reinforces the depot walls with steel. |
+| Grenade | Destroys active enemies. The remaining reserves still deploy. |
+| Extra life | Gives the collecting player one more life. |
+
+Shells already in flight keep moving during Clock and after a Grenade.
+
+The [Famicom manual](https://www.nintendo.co.jp/data/software/manual/man_FCTJ_00.pdf)
+describes the carriers and item effects. The current 10.6-second Helmet
+and Clock and 21.3-second Shovel durations are gameplay estimates based
+on [community guides](https://yesthisgame.com/blog/battle-city-power-ups/)
+and [the Virtual Console wiki](https://w.atwiki.jp/nintendo_vc/pages/210.html).
+The game uses its own arena and artwork. See [local stage text files](docs/local-stages.md)
+for the optional reader for player-authored stages.
+
+Competitive rooms start with one random center pickup and keep the next
+drops there. A star increases fire rate and gives a three-second shield
+that stays active while firing. Another star refreshes it, and a star at
+maximum level gives temporary rapid fire. Armor absorbs one hit, and
+Rapid boosts firing speed temporarily. Existing solo saves with the
+earlier defense rules resume with those rules, including their star
+shield and other original pickup effects.
 
 In **Settings**, adjust sound effects or enter fullscreen in a supported
 standalone browser. In the Player Shell, its sound mute takes precedence
@@ -80,6 +105,13 @@ play. A hosted game uses Player Shell storage when provided. Cloud sync
 may stay pending while offline, and saving may be unavailable in Preview
 environments that omit storage. The game reports these states in Settings.
 Local co-op and room games do not use the solo slot.
+
+## Standalone and hosted play
+
+Build with `npm run build` and serve `dist/` over HTTP for a standalone
+preview. After the page loads, Solo, Continue solo, and shared-keyboard
+co-op work offline. Room modes need either the local room server or a
+matching hosted game and Player Shell.
 
 ## Hosted control metadata
 
@@ -105,9 +137,12 @@ node scripts/survival.mjs
 node scripts/platform.mjs
 node scripts/progress.mjs
 node scripts/app.mjs
+node scripts/static.mjs
 ```
 
 Browser tests bind a loopback port and write screenshots to `.local/`.
+The browser carrier checks in the app, survival, and static scripts reuse
+the route compiled by `npm test`. The static check also uses `npm run build`.
 The platform and app tests require `RANDSEED_GAMECREATOR_SOURCE` to exercise
 the pinned runtime in a local Player Shell harness.
 The local server runs one room per mode and keeps sessions in memory.

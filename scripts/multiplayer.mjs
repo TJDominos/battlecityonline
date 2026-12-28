@@ -6,8 +6,8 @@ import { startLocalRoom } from "../server/local.mjs";
 import {
   checkConnected, checkLayout, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank,
 } from "./profile.mjs";
-import { checkDefenseHud, checkDefenseResult, checkRoomStartingLives } from "./survival.mjs";
-import { checkUpgrade, claimCenter, collectDefenseStars, driveBaseAttack, driveDuelRespawn } from "./upgrade.mjs";
+import { checkDefenseHud, checkDefenseResult, checkReconnectCounters, checkRoomStartingLives } from "./survival.mjs";
+import { checkUpgrade, claimCenter, driveBaseAttack, driveDuelRespawn } from "./upgrade.mjs";
 
 const roomSizes = { coop4: 4, duel: 2, teams: 4 };
 const testStages = { coop4: "4-player co-op", duel: "1v1", teams: "2v2" };
@@ -42,6 +42,7 @@ async function checkMovementAndFire(clients, versus) {
 
 async function checkTeamHud(clients, mode) {
   for (const [index, client] of clients.entries()) {
+    assert.equal(client.latest.state.battlefield.classic, undefined);
     const team = index % 2 === 0 ? "Amber" : "Cyan";
     const playerName = mode === "teams" ? `${team} ${index < 2 ? 1 : 2}` : team;
     await expect(client.page.locator("#room-status")).toHaveText(`Room connected. You are ${playerName}.`);
@@ -146,11 +147,14 @@ async function startSquad(local, squad) {
   await checkRoomStartingLives(squad);
   await Promise.all(squad.map(checkLayout));
   await capture(squad, "start");
-  await collectDefenseStars(squad);
-  await capture(squad, "upgrades");
   await checkMovementAndFire(squad, false);
+  await Promise.all(squad.map(client => observe(() => client.latest.state.battlefield.enemies
+    .find(enemy => enemy.id === "e4")?.carrier).toBe(true)));
+  const spawned = squad[0].latest.state.battlefield.classic.spawned;
   await checkRecovery(local, squad);
-  await checkUpgrade(squad, squad[0], "p1", "star");
+  checkReconnectCounters(squad, spawned);
+  assert.ok(tank(squad[0], "p1").lastFireSeq > 0, "Reconnect preserves the seat’s fired input");
+  await capture(squad, "active");
   await checkDefenseHud(squad[0].page, squad[0].latest.state.battlefield, "p1");
   return match;
 }

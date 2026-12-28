@@ -6,8 +6,8 @@ import { startLocalRoom } from "../server/local.mjs";
 
 import { checkThumbReach, controlPoint } from "./feedback.mjs";
 import { checkConnected, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank } from "./profile.mjs";
-import { checkDefenseHud, checkDefenseResult, checkRoomStartingLives } from "./survival.mjs";
-import { checkLocalUpgrades, checkUpgrade, collectDefenseStars, retreatToFlanks } from "./upgrade.mjs";
+import { checkDefenseHud, checkDefenseResult, checkReconnectCounters, checkRoomStartingLives } from "./survival.mjs";
+import { checkLocalCoop, retreatToFlanks } from "./upgrade.mjs";
 
 async function enterRoom(first, second) {
   await selectMode(first);
@@ -98,20 +98,21 @@ async function run(browser, local) {
   const second = await openPlayer(browser, local.origin, "coop", 1, { width: 844, height: 390 });
   const started = performance.now();
   try {
-    await checkLocalUpgrades(first.page);
+    await checkLocalCoop(first.page);
     const { matchId } = await enterRoom(first, second);
     await checkRoomStartingLives([first, second]);
     await checkAction(first, second, "p1", "KeyW", "Space");
     await checkAction(second, first, "p2", "ArrowUp", "Enter");
     await checkLandscapeRoom(second, first);
-    await collectDefenseStars([first, second]);
     await Promise.all([
       first.page.screenshot({ path: ".local/ironwood-room-amber.png" }),
       second.page.screenshot({ path: ".local/ironwood-room-cyan.png" }),
     ]);
     console.log("Two room screenshots saved.");
+    const spawned = first.latest.state.battlefield.classic.spawned;
     await checkRecovery(local, [first, second]);
-    await checkUpgrade([first, second], first, "p1", "star");
+    checkReconnectCounters([first, second], spawned);
+    assert.ok(tank(first, "p1").lastFireSeq > 0, "Reconnect preserves the seat’s fired input");
     await checkDefenseHud(first.page, first.latest.state.battlefield, "p1");
     await retreatToFlanks([first, second]);
     await checkTerminal(first, second, started);
