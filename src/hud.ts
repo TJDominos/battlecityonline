@@ -3,6 +3,7 @@ import { HZ } from "./model.js";
 import type { Mode, RoomMode, Seat, State, Tank } from "./model.js";
 import { STARTING_LIVES, defenseLives, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor, teamFor } from "./modes.js";
+import { STAGE_COUNT } from "./stages.js";
 
 export const ROOM_TITLES: Record<RoomMode, string> = {
   coop: "Room co-op",
@@ -68,6 +69,9 @@ function battleMessage(state: State, mode: RoomMode | undefined, seat?: Seat): r
       return won
         ? ["Victory", "Your team destroyed the opposing base."]
         : ["Defeat", "The opposing team destroyed your base."];
+    }
+    if (state.phase === "won" && state.campaign?.stage === STAGE_COUNT) {
+      return ["Campaign won", "All " + STAGE_COUNT + " stages cleared."];
     }
     return state.phase === "won"
       ? ["Depot defended", "Enemy armor cleared."]
@@ -177,7 +181,6 @@ export function renderHud(state: State, mode: Mode, seat?: Seat, active = false,
     "amber-base-card": versus, "cyan-base-card": versus, "tank-card": versus,
   };
   for (const [id, shown] of Object.entries(visibility)) element(id).hidden = !shown;
-  setText("field-name", versus ? "Base battle" : "Ironwood Depot");
   element("base-status").hidden = versus;
   if (!versus) {
     renderCoopHud(state, mode, localCoop, seat);

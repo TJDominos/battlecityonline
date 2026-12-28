@@ -1,18 +1,31 @@
 import { drawWordmark } from "./art.js";
+import { CampaignPacks, renderContinueStage, renderStage } from "./campaignUi.js";
 import { Controls } from "./controls.js";
 import { element, renderBriefing, renderHelp, renderHud, roomStatusText, seatName, text } from "./hud.js";
+import { Lobby } from "./lobby.js";
+import type { OpenMatch } from "./lobby.js";
 import type { Input, Mode, RoomMode, Seat, State } from "./model.js";
 import { isRoomMode, ROOM_MODES } from "./modes.js";
+import { openTarget } from "./openClient.js";
+import { matchNotice } from "./openView.js";
 import { createPlatform } from "./platform.js";
 import { createProgress } from "./progress.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
 import { setupSettings } from "./settings.js";
-import { createState, step } from "./simulation.js";
+import { createCampaign, createState, step } from "./simulation.js";
 import "./style.css";
+import "./lobby.css";
 
-type RoomRun = { kind: "room"; mode: RoomMode; status: string; seat?: Seat; link?: ReturnType<typeof joinRoom> };
-type Run = { kind: "menu" } | { kind: "local"; mode: Extract<Mode, "solo" | "coop"> } | RoomRun;
+type RoomRun = {
+  kind: "room";
+  mode: RoomMode;
+  status: string;
+  seat?: Seat;
+  link?: ReturnType<typeof joinRoom>;
+  open?: OpenMatch;
+};
+type Run = { kind: "menu" } | { kind: "lobby" } | { kind: "local"; mode: Extract<Mode, "solo" | "coop"> } | RoomRun;
 
 const ROOM_BUTTONS: Record<RoomMode, string> = {
   coop: "room",
@@ -28,6 +41,10 @@ const matchButtons = element("match-buttons");
 const menuButton = element<HTMLButtonElement>("menu");
 const restart = element<HTMLButtonElement>("restart");
 const status = element("room-status");
+const station = element("game-station");
+const lobbyScreen = element("lobby");
+const lobbyButton = element<HTMLButtonElement>("open-lobby");
+const rematch = element<HTMLButtonElement>("open-rematch");
 
 let state = createState("coop");
 let run: Run = { kind: "menu" };
@@ -35,7 +52,13 @@ let lastRoomInput: Input | undefined;
 const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput(true));
 const platform = createPlatform();
 const settings = setupSettings(platform, saveSolo, () => arena.focus({ preventScroll: true }));
-const progress = createProgress(platform.ready, settings.showProgress);
+const packs = new CampaignPacks(() => run.kind === "menu");
+const progress = createProgress(platform.ready, (message, canContinue, canSave, stage) => {
+  settings.showProgress(message, canContinue, canSave);
+  renderContinueStage(stage);
+});
+const target = openTarget();
+const lobby = target && new Lobby(target, showOpenMatch, () => enter({ kind: "menu" }));
 
 function saveSolo(): Promise<void> {
   return run.kind === "local" && run.mode === "solo" ? progress.save(state) : Promise.resolve();
@@ -56,19 +79,22 @@ function activeRoom(value: Run): value is RoomRun & { seat: Seat } {
 }
 
 function sendRoomInput(immediate = false): void {
-  if (!activeRoom(run) || !run.link || state.phase !== "playing" || controls.p1.dead) return;
+  if (!activeRoom(run) || state.phase !== "playing" || controls.p1.dead
+    || run.open?.pending || run.open?.table.paused || run.open?.table.result || state.campaign?.advanceTicks) return;
   const input = controls.p1.sample(true);
   const changed = input.dir !== lastRoomInput?.dir || input.fire !== lastRoomInput?.fire
     || input.fireSeq !== lastRoomInput?.fireSeq;
   if (immediate && !changed) return;
   lastRoomInput = input;
-  run.link.send(input, immediate);
+  if (run.open) lobby?.battle(input, immediate);
+  else run.link?.send(input, immediate);
 }
 
 function renderStats(): void {
-  const mode = run.kind === "menu" ? state.mode : run.mode;
+  const mode = run.kind === "local" || run.kind === "room" ? run.mode : state.mode;
   renderHud(state, mode, run.kind === "room" ? run.seat : undefined,
     run.kind === "local" || activeRoom(run), run.kind === "local" && run.mode === "coop");
+  renderStage(state, run.kind === "local" || (run.kind === "room" && run.seat !== undefined));
   cabinet.dataset.phase = state.phase;
 }
 
@@ -77,26 +103,51 @@ function reportRoom(value: RoomRun): void {
   const knownStatus = ["connecting", "matching", "reconnecting", "closed"].includes(value.status);
   status.dataset.connection = connected ? "connected" : knownStatus ? value.status : "error";
   status.dataset.error = String(status.dataset.connection === "error");
-  text(status, roomStatusText(value.mode, value.status, value.seat));
+  const headline = roomStatusText(value.mode, value.status, value.seat);
+  const notice = connected && value.open ? matchNotice(value.open.table) : "";
+  const feedback = value.open?.pending ? "Sending request…" : value.open?.feedback;
+  text(status, [notice || headline, feedback].filter(Boolean).join(" "));
+}
+
+function renderRoomButtons(room?: RoomRun): void {
+  const match = room?.open;
+  element("open-match").hidden = !match;
+  rematch.hidden = !match?.table.result;
+  rematch.disabled = !match || match.pending || match.status !== "connected";
+  menuButton.disabled = !!match?.pending;
+  const label = !match || match.status !== "connected" ? "Back to menu" : match.table.result ? "Back to lobby" : "Leave match";
+  text(element("menu-label"), label);
 }
 
 function renderMenu(): void {
-  const stopped = state.phase !== "playing";
   const room = run.kind === "room" ? run : undefined;
-  const waiting = room && !activeRoom(room);
+  const stopped = state.phase !== "playing" || !!room?.open?.table.result;
+  const waiting = room && (!activeRoom(room) || room.open?.table.paused);
+  const localCoop = run.kind === "local" && run.mode === "coop";
+  const playing = (run.kind === "local" || run.kind === "room") && !stopped && !waiting;
   cabinet.dataset.mode = run.kind === "local" ? run.mode : run.kind;
   cabinet.dataset.roomMode = room?.mode ?? "";
   cabinet.dataset.seat = room?.seat ?? "";
+  if (room?.open) cabinet.dataset.table = room.open.table.id;
+  else delete cabinet.dataset.table;
+  station.hidden = run.kind === "lobby";
+  lobbyScreen.hidden = run.kind !== "lobby";
   modeButtons.hidden = run.kind !== "menu";
-  matchButtons.hidden = run.kind === "menu";
+  matchButtons.hidden = run.kind !== "local" && run.kind !== "room";
   restart.hidden = !stopped || run.kind !== "local";
   status.hidden = !room;
   if (room) reportRoom(room);
+  renderRoomButtons(room);
   const label = room?.seat ? seatName(room.mode, room.seat) : undefined;
-  controls.show(stopped || waiting || run.kind === "menu" ? "off" : run.kind === "local" ? run.mode : "solo", label);
+  controls.show(!playing ? "off" : localCoop ? "coop" : "solo", label);
   settings.setRun(run.kind === "menu", run.kind === "local" && run.mode === "solo", !stopped);
+  packs.show(run.kind === "menu");
   renderBriefing(state, room?.mode, room?.seat);
-  renderHelp(run.kind === "local" && run.mode === "coop", run.kind !== "menu" && !stopped && !waiting);
+  if (room?.open?.table.result && state.phase === "playing") {
+    text(element("mission-title"), "Match ended");
+    text(element("mission-text"), matchNotice(room.open.table));
+  }
+  renderHelp(localCoop, playing);
 }
 
 function showState(next: State): void {
@@ -109,16 +160,26 @@ function showState(next: State): void {
   if (phaseChanged) renderMenu();
 }
 
+function newField(next: Run): State {
+  if (next.kind === "local") {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    return createCampaign(next.mode, seed, packs.selected());
+  }
+  return createState(next.kind === "room" ? next.mode : "coop");
+}
+
 function enter(next: Run, restored?: State): void {
   const previous = run;
-  if (next.kind === "menu") void saveSolo();
+  if (next.kind === "menu") {
+    void saveSolo();
+    lobby?.close();
+  }
   settings.close();
   run = next;
   if (previous.kind === "room") previous.link?.close();
   controls.reset();
   lastRoomInput = undefined;
-  const seed = next.kind === "local" ? crypto.getRandomValues(new Uint32Array(1))[0] : 1;
-  const initial = restored ?? createState(next.kind === "menu" ? "coop" : next.mode, seed);
+  const initial = restored ?? newField(next);
   platform.play(state, initial);
   state = initial;
   if (next.kind === "local" && next.mode === "solo") progress.observe(state);
@@ -126,7 +187,37 @@ function enter(next: Run, restored?: State): void {
   renderStats();
   renderMenu();
   if (next.kind === "menu") element<HTMLButtonElement>("solo").focus({ preventScroll: true });
+  else if (next.kind === "lobby") element("lobby-title").focus({ preventScroll: true });
   else arena.focus({ preventScroll: true });
+}
+
+function showOpenMatch(match?: OpenMatch): void {
+  if (!match) {
+    if (run.kind === "room" && run.open) enter({ kind: "lobby" });
+    return;
+  }
+  const { table, status } = match;
+  const next = table.battlefield;
+  const current = run.kind === "room" ? run : undefined;
+  if (current?.open?.table.id !== table.id || current.seat !== table.seat) {
+    enter({ kind: "room", mode: table.mode, seat: table.seat, status, open: match }, next);
+    controls.sync(next.players.find(tank => tank.id === table.seat));
+    return;
+  }
+  const previous = current.open;
+  const presentationChanged = previous.status !== status || previous.table.paused !== table.paused
+    || previous.table.result?.reason !== table.result?.reason || previous.pending !== match.pending;
+  current.open = match;
+  current.status = status;
+  controls.sync(next.players.find(tank => tank.id === table.seat));
+  if (state !== next) showState(next);
+  if (presentationChanged) {
+    lastRoomInput = undefined;
+    renderStats();
+    renderMenu();
+  } else {
+    reportRoom(current);
+  }
 }
 
 function join(mode: RoomMode): void {
@@ -178,15 +269,27 @@ element("continue-solo").addEventListener("click", () => {
 element("solo").addEventListener("click", () => enter({ kind: "local", mode: "solo" }));
 element("coop").addEventListener("click", () => enter({ kind: "local", mode: "coop" }));
 restart.addEventListener("click", () => { if (run.kind === "local") enter(run); });
-menuButton.addEventListener("click", () => enter({ kind: "menu" }));
+menuButton.addEventListener("click", () => {
+  if (run.kind === "room" && run.open) lobby?.leaveMatch();
+  else enter({ kind: "menu" });
+});
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveSolo();
 });
 window.addEventListener("pagehide", () => {
-  if (run.kind === "room") enter({ kind: "menu" });
+  if (run.kind === "room" || run.kind === "lobby") enter({ kind: "menu" });
   else void saveSolo();
 });
-setupRoomModes();
+if (lobby) {
+  element("room").parentElement!.hidden = true;
+  lobbyButton.hidden = false;
+  lobbyButton.addEventListener("click", () => {
+    enter({ kind: "lobby" });
+    lobby.open();
+  });
+} else {
+  setupRoomModes();
+}
 drawWordmark(element("wordmark"));
 renderStats();
 renderMenu();

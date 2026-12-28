@@ -6,7 +6,7 @@ import { ownBattlefield } from "./roomSnapshot.js";
 
 type StateListener = (state: State, seat: Seat) => void;
 
-async function joinLocalSession(baseUrl: string, signal: AbortSignal): Promise<void> {
+export async function joinLocalSession(baseUrl: string, signal: AbortSignal): Promise<void> {
   const response = await fetch(baseUrl + "__local/session", {
     method: "POST", credentials: "same-origin", signal,
   });

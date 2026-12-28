@@ -264,7 +264,10 @@ async function checkRespawnInput(page) {
 }
 
 function viewportFixture(source, id) {
-  if (id.endsWith("/src/room.ts")) return "export " + joinFixture.toString().replace("joinFixture", "joinRoom");
+  if (id.endsWith("/src/room.ts")) {
+    return source.replace("export function joinRoom(", "function joinRealRoom(")
+      + "\nexport " + joinFixture.toString().replace("joinFixture", "joinRoom");
+  }
   if (!id.endsWith("/src/simulation.ts")) return;
   // Fixed snapshots exercise rendering through the actual local game loop.
   return source.replace("export function step(", "function realStep(") + `

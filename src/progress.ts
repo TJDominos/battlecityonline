@@ -44,7 +44,7 @@ class SoloProgress {
 
   constructor(
     ready: Promise<ProgressReady>,
-    private readonly onChange: (message: string, canContinue: boolean, canSave: boolean) => void,
+    private readonly onChange: (message: string, canContinue: boolean, canSave: boolean, stage?: number) => void,
   ) {
     this.initialized = ready.then(platform => this.load(platform)).catch((error: unknown) => {
       this.storageFailed(error, LOAD_FAILED);
@@ -57,7 +57,8 @@ class SoloProgress {
 
   private publish(status = this.message): void {
     this.message = status;
-    this.onChange(this.message, this.checkpoint !== undefined, this.loaded && this.source !== undefined);
+    this.onChange(this.message, this.checkpoint !== undefined, this.loaded && this.source !== undefined,
+      this.checkpoint?.campaign?.stage);
   }
 
   private stop(status: string): void {
@@ -239,7 +240,7 @@ class SoloProgress {
 
 export function createProgress(
   ready: Promise<ProgressReady>,
-  onChange: (message: string, canContinue: boolean, canSave: boolean) => void,
+  onChange: (message: string, canContinue: boolean, canSave: boolean, stage?: number) => void,
 ) {
   const progress = new SoloProgress(ready, onChange);
   return {

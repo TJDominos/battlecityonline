@@ -22,14 +22,60 @@
           <button id="save-solo" class="mode" type="button" hidden>Save solo</button>
           <p id="settings-status" role="status" hidden></p>
           <p id="save-status" role="status" hidden></p>
+          <div id="stage-pack-settings" hidden>
+            <label for="stage-pack-select">Local campaign</label>
+            <select id="stage-pack-select">
+              <option value="built-in">Built-in stages</option>
+              <option value="local" disabled>Imported stages</option>
+            </select>
+            <label for="stage-pack-file">Import a local stage pack</label>
+            <input id="stage-pack-file" type="file" accept=".json,application/json" aria-describedby="stage-pack-format" />
+            <small id="stage-pack-format">35 validated stages in a version 1 JSON manifest.</small>
+            <p id="stage-pack-status" role="status" hidden></p>
+          </div>
         </div>
       </details>
     </header>
 
-    <div class="station">
+    <section id="lobby" aria-labelledby="lobby-title" hidden>
+      <header class="lobby-header">
+        <div class="lobby-heading">
+          <span class="emblem" aria-hidden="true"><i></i></span>
+          <div>
+            <h2 id="lobby-title" tabindex="-1">Online lobby</h2>
+            <p id="lobby-connection" role="status"></p>
+          </div>
+        </div>
+        <button id="lobby-back" class="mode" type="button">Back to menu</button>
+      </header>
+      <p id="lobby-feedback" role="status" hidden></p>
+      <div class="lobby-actions">
+        <p id="lobby-queue" aria-live="polite" hidden></p>
+        <button id="lobby-cancel" class="mode" type="button" hidden>Cancel queue</button>
+        <button id="lobby-retry" class="mode primary" type="button" hidden>Retry connection</button>
+      </div>
+      <div class="lobby-grid">
+        <section class="lobby-card lobby-modes" aria-labelledby="lobby-modes-title">
+          <h3 id="lobby-modes-title">Choose a mode</h3>
+          <div id="lobby-modes" class="lobby-mode-grid"></div>
+        </section>
+        <section class="lobby-card lobby-rooms" aria-labelledby="lobby-rooms-title">
+          <h3 id="lobby-rooms-title">Waiting rooms</h3>
+          <p id="lobby-empty-rooms"></p>
+          <ul id="lobby-waiting" class="lobby-list"></ul>
+        </section>
+        <section class="lobby-card lobby-pilots" aria-labelledby="lobby-pilots-title">
+          <h3 id="lobby-pilots-title">Online pilots <span id="lobby-online" aria-label="Online pilot count">—</span></h3>
+          <ul id="lobby-roster" class="lobby-list"></ul>
+        </section>
+      </div>
+    </section>
+
+    <div id="game-station" class="station">
       <section class="field" aria-label="Battlefield">
         <div class="field-top">
-          <span><i class="signal" aria-hidden="true"></i> <span id="field-name">Ironwood Depot</span></span>
+          <span class="field-label"><i class="signal" aria-hidden="true"></i> <strong id="campaign-stage" hidden></strong> <span id="field-name">Ironwood Depot</span></span>
+          <span id="campaign-countdown" role="status" hidden></span>
           <span id="base-status">Base secure</span>
         </div>
         <div class="frame">
@@ -62,7 +108,8 @@
             <button id="solo" class="mode primary" type="button">Solo</button>
             <button id="coop" class="mode" type="button">Local co-op</button>
           </div>
-          <button id="continue-solo" class="mode" type="button" hidden>Continue solo <span aria-hidden="true">›</span></button>
+          <button id="continue-solo" class="mode" type="button" aria-label="Continue solo" aria-describedby="continue-stage" hidden>Continue solo <small id="continue-stage" hidden></small><span aria-hidden="true">›</span></button>
+          <button id="open-lobby" class="mode" type="button" hidden>Online lobby <span aria-hidden="true">›</span></button>
           <div class="mode-group room-modes" role="group" aria-label="Room games">
             <button id="room" class="mode" type="button">Room co-op</button>
             <button id="coop4" class="mode" type="button" hidden>4-player co-op</button>
@@ -72,7 +119,8 @@
         </div>
         <div id="match-buttons" hidden>
           <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>
-          <button id="menu" class="mode" type="button">Back to menu <span aria-hidden="true">›</span></button>
+          <button id="open-rematch" class="mode primary" type="button" hidden>Rematch</button>
+          <button id="menu" class="mode" type="button"><b id="menu-label">Back to menu</b> <span aria-hidden="true">›</span></button>
         </div>
         <p id="progress-status" role="status" hidden></p>
         <p id="room-status" role="status" hidden></p>
@@ -92,6 +140,10 @@
         </div>
       </aside>
     </div>
+    <details id="open-match" hidden>
+      <summary id="open-match-title"></summary>
+      <ul id="open-match-pilots" class="lobby-list"></ul>
+    </details>
     <section id="classic-guide" aria-label="Defense power-ups" hidden>
       <header>
         <p>Destroy a flashing red tank to reveal a power-up.</p>
