@@ -2,7 +2,7 @@
 
 - [x] Single-player and shared-keyboard co-op on the original test arena.
 - [x] Two-player room prototype with authoritative simulation, reconnect and rematch checks.
-- [x] Four-player defense against 24 enemy tanks at a shared depot.
+- [x] Four-player defense with 40 enemies in stage 1 and 120 in stage 35.
 - [x] 1v1 and 2v2 base battles with friendly fire disabled and unlimited respawns.
 - [x] Local room isolation, player controls, reconnect, results and rematches in separate browser profiles.
 
@@ -22,7 +22,10 @@
 
 ## Classic defense
 
-- [x] Fight 20 enemies solo or in pairs and 24 in four-player rooms. Enemy tanks 4, 11 and 18 carry drops.
+- [x] Fight 20 enemies solo or in pairs. Enemy tanks 4, 11 and 18 carry drops.
+- [x] Increase the four-player wave size and active enemy cap while reducing the delay between reinforcements.
+- [x] In four-player co-op, flash enemy 4 and every fifth tank after it. Keep up to three pickups at once and queue additional drops for the same stage.
+- [x] Keep each pilot's contribution and the team total in co-op. Each enemy destroyed is worth 100 points.
 - [x] Upgrade through four levels with stars. Use a helmet, shovel, grenade, clock or extra life.
 - [x] Preserve classic timers and levels in new Solo saves and keep previous saves playable.
 
@@ -38,7 +41,10 @@
 - [x] Keep the lobby offline until a player chooses online play. Show real Open Room members after connecting.
 - [x] Let the game server manage waiting rooms and simultaneous matches within one [Open Room](open-room.md).
 - [x] Support queue cancellation, reconnect, results, rematches and return to the lobby.
-- [ ] Record match history and rank PvP wins. Co-op results do not award ranking points.
+- [x] Save completed online game records on the local host. See [Replay storage](replays.md).
+- [x] View public match records and seek through anonymized replays without joining a room.
+- [ ] Rank PvP wins. Co-op, ties and losses do not award competitive points.
+- [ ] Connect the public record archive to persistent shared hosting.
 - [ ] Validate hosted accounts and rooms on RandSeed Preview.
 
 The local demo uses one shared room. RandSeed handles edge routing for hosted games.
