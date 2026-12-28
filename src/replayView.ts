@@ -6,6 +6,7 @@ import { replayChunkIndex } from "./replay.js";
 import { loadReplayChunk, replayMessage } from "./replayApi.js";
 import type { ReplayFrame, ReplayPlaybackChunk, ReplaySummary } from "./replayTypes.js";
 import { startScene } from "./scene.js";
+import { formatPoints, renderCoopScores } from "./scoreHud.js";
 
 const TICK_MS = 1000 / HZ;
 const RATES = new Set([.5, 1, 2, 4]);
@@ -23,7 +24,7 @@ export function replayTime(ticks: number, precise = false): string {
 function fieldStatus(state: State): string {
   const base = state.baseAlive ? "secure" : "lost";
   if (isVersus(state.mode)) return `Amber base ${base} · Cyan base ${state.enemyBaseAlive ? "secure" : "lost"}`;
-  return `Stage ${state.campaign?.stage ?? 1} · Base ${base} · ${state.score.toLocaleString()} pts`;
+  return `Stage ${state.campaign?.stage ?? 1} · Base ${base} · Team score ${formatPoints(state.score)} pts`;
 }
 
 export class ReplayView {
@@ -34,6 +35,7 @@ export class ReplayView {
   private readonly status = element("replay-status");
   private readonly board = element("replay-arena");
   private readonly facts = element("replay-field-status");
+  private readonly scores = element("replay-scores");
   private readonly total: number;
   private readonly listeners = new AbortController();
   private chunk?: ReplayPlaybackChunk;
@@ -160,6 +162,7 @@ export class ReplayView {
     this.board.hidden = false;
     this.facts.hidden = false;
     text(this.facts, fieldStatus(frame.state));
+    renderCoopScores(this.scores, frame.state.mode, frame.state.coopScores);
     this.scene ??= startScene(() => this.frame!.state, () => {}, () => undefined, this.board);
   }
 
@@ -193,5 +196,6 @@ export class ReplayView {
     this.scene?.destroy(true);
     this.board.hidden = true;
     this.facts.hidden = true;
+    renderCoopScores(this.scores, this.summary.mode);
   }
 }

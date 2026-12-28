@@ -115,7 +115,10 @@ export async function checkClassicCoop(page, viewport, checkLayout) {
   await setFixture(page, {
     classic: CLASSIC, enemies: ENEMIES, remaining: 16,
     players: [{ lives: 4, level: 4, helmetTicks: 212 }, { lives: 3, level: 3, helmetTicks: 140 }],
+    score: 69_900, coopScores: { bySeat: { p1: 68_000, p2: 1_900 }, unassigned: 0 },
   });
+  await expect(page.locator("#score")).toHaveText("69900");
+  await expect(page.locator("#coop-scores dd")).toHaveText(["68,000", "1,900"]);
   await expect(page.locator("#loadout-primary")).toHaveText("Amber Lv 4 · Breaks steel · Helmet 10.6s");
   await expect(page.locator("#loadout-secondary")).toHaveText("Cyan Lv 3 · Double shot · Helmet 7.0s");
   await expectTimers(page);
@@ -168,14 +171,14 @@ export async function checkClassicRoom(page, checkLayout) {
   await page.locator("#coop4").tap();
   await page.evaluate(() => window.connectTestRoom());
   await page.evaluate(classic => window.publishTestRoom({
-    classic, remaining: 22, pickups: [{ kind: "life", x: 208, y: 176, ttl: 120 }],
+    classic: { ...classic, pendingDrops: 1 }, remaining: 22, pickups: [{ kind: "life", x: 208, y: 176, ttl: 120 }],
   }, false, { lives: 4, level: 3, helmetTicks: 90, armor: false, starShieldTicks: 0, rapidTicks: 0, pickupTicks: 0 }),
   CLASSIC);
   await expect(page.locator("#p1-lives")).toHaveText("4");
   await expect(page.locator("#team-lives")).toHaveText("13");
   await expect(page.locator("#enemies")).toHaveText("22");
   await expect(page.locator("#loadout-primary")).toHaveText("Violet Lv 3 · Double shot · Helmet 4.5s");
-  await expectTimers(page);
+  await expect(page.locator("#defense-timers")).toHaveText("Clock 2.9s · Shovel 21.3s · Drops queued 1");
   await expect(page.locator("#loadout-secondary")).toBeHidden();
   await expect(page.locator("#classic-help")).toBeVisible();
   await checkLayout();

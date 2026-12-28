@@ -145,6 +145,7 @@
         <div id="replay-panel">
           <p id="replay-result"></p>
           <p id="replay-field-status" hidden></p>
+          <dl id="replay-scores" class="pilot-scores" aria-label="Pilot contributions in this replay frame" hidden></dl>
           <div class="replay-actions">
             <button id="replay-toggle" class="mode records-action" type="button">Pause</button>
             <div class="replay-speed-group">
@@ -177,9 +178,10 @@
       </header>
       <div class="rules-body">
         <section><h3>Controls</h3><p>Move with WASD or the arrow keys. Fire with Space or Enter. In local co-op, Amber uses WASD and Space and Cyan uses the arrows and Enter. On touchscreens, use the directional pad and Fire together.</p></section>
-        <section><h3>Defense campaign and maps</h3><p>Start with three lives per tank. Defend the depot and destroy all 20 enemies, or 24 in four-player co-op, to clear the stage. You lose if the depot falls or your team runs out of lives. Carry your score, lives, and tank level forward to Stage 35.</p>
+        <section><h3>Defense campaign and maps</h3><p>Start with three lives per tank. Defend the depot and clear all 20 enemies in Solo or pairs. In four-player co-op, the enemy count rises from 40 on Stage 1 to 120 on Stage 35. You lose if the depot falls or your team runs out of lives. Carry your score, lives, and tank level forward to Stage 35.</p>
+          <p>Each enemy tank you destroy with a shell or a grenade adds 100 points to your personal score and the team score. Co-op results do not award ranking points.</p>
           <p>Use Browse maps to choose where to start. Local play can also use a 35-stage pack imported in Settings. Online co-op uses built-in maps. The Map editor tests one stage at a time.</p><ul id="rules-terrain"></ul></section>
-        <section><h3>Defense power-ups</h3><p>Destroy flashing enemy tanks to reveal pickups. A lost tank returns at level 1 if it has lives left.</p><ul id="rules-pickups" class="rules-pickups"></ul></section>
+        <section><h3>Defense power-ups</h3><p>Shoot flashing enemy tanks to reveal pickups. Grenade kills do not drop pickups. In four-player co-op, the fourth enemy and every fifth after that carry pickups. Up to three pickups can be on the field for 10 seconds each. Further drops wait for an opening in the same stage. A lost tank returns at level 1 if it has lives left.</p><ul id="rules-pickups" class="rules-pickups"></ul></section>
         <section><h3>1v1 and 2v2</h3><p>Destroy the opposing base to win. Both bases falling on the same tick is a draw. Friendly fire is disabled. Your tank can respawn without a life limit and briefly gains protection until it fires. Pickups appear at the center.</p><ul id="rules-versus-pickups" class="rules-pickups"></ul></section>
       </div>
     </dialog>
@@ -225,15 +227,18 @@
         <div class="frame">
           <div id="arena" aria-label="Tank arena"></div>
         </div>
-        <div class="hud" aria-label="Battle statistics">
-          <div id="score-card"><span>Score</span><strong id="score">0000</strong></div>
-          <div id="enemies-card"><span>Enemies</span><strong id="enemies">00</strong></div>
-          <div id="p1-card" data-color="amber" hidden><span id="p1-lives-label">Lives</span><strong id="p1-lives">—</strong></div>
-          <div id="p2-card" class="cyan" hidden><span>P2 lives</span><strong id="p2-lives">—</strong></div>
-          <div id="team-lives-card" hidden><span>Team lives</span><strong id="team-lives">—</strong></div>
-          <div id="amber-base-card" class="amber" hidden><span id="amber-base-label">Amber base</span><strong id="amber-base">Secure</strong></div>
-          <div id="cyan-base-card" class="cyan" hidden><span id="cyan-base-label">Cyan base</span><strong id="cyan-base">Secure</strong></div>
-          <div id="tank-card" hidden><span id="respawn-rule">Unlimited respawns</span><strong id="tank-status">Ready</strong></div>
+        <div class="field-stats">
+          <div class="hud" aria-label="Battle statistics">
+            <div id="score-card"><span id="score-label">Score</span><strong id="score">0000</strong></div>
+            <div id="enemies-card"><span>Enemies</span><strong id="enemies">00</strong></div>
+            <div id="p1-card" data-color="amber" hidden><span id="p1-lives-label">Lives</span><strong id="p1-lives">—</strong></div>
+            <div id="p2-card" class="cyan" hidden><span>P2 lives</span><strong id="p2-lives">—</strong></div>
+            <div id="team-lives-card" hidden><span>Team lives</span><strong id="team-lives">—</strong></div>
+            <div id="amber-base-card" class="amber" hidden><span id="amber-base-label">Amber base</span><strong id="amber-base">Secure</strong></div>
+            <div id="cyan-base-card" class="cyan" hidden><span id="cyan-base-label">Cyan base</span><strong id="cyan-base">Secure</strong></div>
+            <div id="tank-card" hidden><span id="respawn-rule">Unlimited respawns</span><strong id="tank-status">Ready</strong></div>
+          </div>
+          <dl id="coop-scores" class="pilot-scores" aria-label="Co-op points" hidden></dl>
         </div>
         <div id="loadout" aria-label="Tank upgrades" hidden>
           <span id="loadout-primary"></span>
@@ -247,6 +252,7 @@
           <h2 id="mission-title">Defend the depot</h2>
           <p id="mission-text">Keep your base intact and clear the enemy armor.</p>
         </div>
+        <dl id="coop-final-scores" class="pilot-scores" aria-label="Final pilot contributions in points" hidden></dl>
         <div id="match-buttons" hidden>
           <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>
           <button id="open-rematch" class="mode primary" type="button" hidden>Rematch</button>
@@ -282,7 +288,7 @@
         <li><canvas width="9" height="9" data-pickup="star" aria-hidden="true"></canvas><span><b>Star.</b> Upgrades your tank through level 4. Lv 2 fires faster shells, Lv 3 adds a second shell in flight, and Lv 4 breaks steel.</span></li>
         <li><canvas width="9" height="9" data-pickup="helmet" aria-hidden="true"></canvas><span><b>Helmet.</b> Temporarily blocks hits on your tank.</span></li>
         <li><canvas width="9" height="9" data-pickup="shovel" aria-hidden="true"></canvas><span><b>Shovel.</b> Temporarily reinforces the base walls with steel.</span></li>
-        <li><canvas width="9" height="9" data-pickup="grenade" aria-hidden="true"></canvas><span><b>Grenade.</b> Clears the enemy tanks on the field.</span></li>
+        <li><canvas width="9" height="9" data-pickup="grenade" aria-hidden="true"></canvas><span><b>Grenade.</b> Clears the enemy tanks on the field and credits their points to the pilot who collected it.</span></li>
         <li><canvas width="9" height="9" data-pickup="clock" aria-hidden="true"></canvas><span><b>Clock.</b> Temporarily freezes enemy tanks and delays reinforcements.</span></li>
         <li><canvas width="9" height="9" data-pickup="life" aria-hidden="true"></canvas><span><b>Extra life.</b> Adds one life to your tank.</span></li>
       </ul>

@@ -110,7 +110,7 @@ function sendRoomInput(immediate = false): void {
 function renderStats(): void {
   const mode = run.kind === "local" || run.kind === "room" ? run.mode : state.mode;
   renderHud(state, mode, run.kind === "room" ? run.seat : undefined,
-    localBattle(run) || activeRoom(run), run.kind === "local" && run.mode === "coop");
+    localBattle(run) || activeRoom(run), run.kind === "local" && run.mode === "coop", run.kind === "room" && !!run.open?.table.result);
   if (run.kind === "construction") text(element("field-name"), `Test · ${run.name}`);
   else renderStage(state, run.kind === "local" || (run.kind === "room" && run.seat !== undefined));
   cabinet.dataset.phase = state.phase;

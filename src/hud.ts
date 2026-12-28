@@ -3,20 +3,16 @@ import { HZ } from "./model.js";
 import type { Mode, RoomMode, Seat, State, Tank } from "./model.js";
 import { STARTING_LIVES, defenseLives, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor, teamFor } from "./modes.js";
+import { renderCoopScores, seatName } from "./scoreHud.js";
 import { STAGE_COUNT } from "./stages.js";
+
+export { seatName } from "./scoreHud.js";
 
 export const ROOM_TITLES: Record<RoomMode, string> = {
   coop: "Room co-op",
   coop4: "4-player co-op",
   duel: "1v1",
   teams: "2v2",
-};
-
-const SEAT_NAMES: Record<Seat, string> = {
-  p1: "Amber",
-  p2: "Cyan",
-  p3: "Jade",
-  p4: "Violet",
 };
 
 export function element<T extends HTMLElement = HTMLElement>(id: string): T {
@@ -31,13 +27,6 @@ export function text(target: HTMLElement, value: string): void {
 
 function setText(id: string, value: string): void {
   text(element(id), value);
-}
-
-export function seatName(mode: Mode, seat: Seat): string {
-  const team = teamFor(mode, seat);
-  if (!team) return SEAT_NAMES[seat];
-  const name = team === "amber" ? "Amber" : "Cyan";
-  return mode === "teams" ? `${name} ${seat === "p3" || seat === "p4" ? 2 : 1}` : name;
 }
 
 export function roomStatusText(mode: RoomMode, status: string, seat?: Seat): string {
@@ -109,16 +98,25 @@ function renderCoopHud(state: State, mode: Mode, localCoop: boolean, seat?: Seat
   element("p2-card").hidden = !localCoop;
   element("team-lives-card").hidden = !team;
   if (personalSeat) {
-    element("p1-card").dataset.color = SEAT_NAMES[personalSeat].toLowerCase();
+    element("p1-card").dataset.color = seatName(mode, personalSeat).toLowerCase();
     setText("p1-lives-label", mode === "solo" ? "Lives" : localCoop ? "P1 lives" : "Your lives");
     setText("p1-lives", lifeCount(state, personalSeat));
   }
   if (localCoop) setText("p2-lives", lifeCount(state, "p2"));
   if (team) setText("team-lives", state.mode === mode ? String(defenseLives(state)) : "—");
+  setText("score-label", mode === "solo" ? "Score" : "Team score");
   setText("score", String(state.score).padStart(4, "0"));
   setText("enemies", String(state.enemies.length + state.remaining).padStart(2, "0"));
   setText("base-status", state.baseAlive ? "Base secure" : "Base lost");
   element("base-status").dataset.lost = String(!state.baseAlive);
+}
+
+function renderScoreHud(state: State, mode: Mode, localCoop: boolean, ended: boolean, seat?: Seat): void {
+  const view = localCoop ? "local" : seat;
+  const ledger = state.mode === mode ? state.coopScores : undefined;
+  const playing = state.phase === "playing" && !ended;
+  renderCoopScores(element("coop-scores"), mode, playing && view ? ledger : undefined, view);
+  renderCoopScores(element("coop-final-scores"), mode, playing ? undefined : ledger);
 }
 
 function setBase(team: "amber" | "cyan", alive: boolean | undefined, ownTeam: string | null): void {
@@ -177,7 +175,8 @@ export function renderHelp(localCoop: boolean, active: boolean): void {
   setText("touch-help", localCoop ? "Amber above, Cyan below. Hold to move and fire." : "Hold arrows to move and Fire to shoot.");
 }
 
-export function renderHud(state: State, mode: Mode, seat?: Seat, active = false, localCoop = false): void {
+export function renderHud(state: State, mode: Mode, seat?: Seat, active = false, localCoop = false, ended = false): void {
+  renderScoreHud(state, mode, localCoop, ended, seat);
   renderLoadout(state, mode, active, localCoop, seat);
   renderUpgradeHelp(element<HTMLButtonElement>("classic-help"), element("classic-guide"), element("upgrade-help"),
     active && state.phase === "playing", state.classic !== undefined);

@@ -48,10 +48,14 @@ function defense() {
   let state = createCampaign("coop4", 1, undefined, 15);
   const encoder = new ReplayEncoder(state);
   for (let i = 0; i < 300 * HZ && state.phase === "playing"; i++) {
-    state = step(state, {});
-    encoder.recordTick({}, state);
+    const inputs = Object.fromEntries(state.players.map(({ id }) => [id, {
+      dir: i < 24 ? "up" : null, fire: true, seq: state.tick, fireSeq: 0,
+    }]));
+    state = step(state, inputs);
+    encoder.recordTick(inputs, state);
   }
   assert.equal(state.phase, "lost");
+  assert.ok(Object.values(state.coopScores.bySeat).every(points => points > 0));
   return encoder.finish(SECOND, ENDED_AT - 60_000);
 }
 
@@ -122,6 +126,7 @@ async function seek(page, tick) {
 async function playback(page) {
   await page.locator(`[data-watch="${FIRST}"]`).click();
   await expect(page.locator("#replay-arena canvas")).toBeVisible();
+  await expect(page.locator("#replay-scores")).toBeHidden();
   await page.locator("#replay-toggle").click();
   await seek(page, CHUNK - 1);
   await expect(page.locator("#replay-status")).toHaveAttribute("data-state", "reconnect");
@@ -152,6 +157,27 @@ async function playback(page) {
   await expect(page.locator("#replay-arena canvas")).toHaveCount(0);
 }
 
+async function defensePlayback(page) {
+  const scores = page.locator("#replay-scores");
+  const names = ["Amber", "Cyan", "Jade", "Violet"];
+  const final = Object.values(second.summary.coopScores.bySeat).map(points => points.toLocaleString());
+  await expect(page.locator("#records-list .pilot-scores dt")).toHaveText(names);
+  await expect(page.locator("#records-list .pilot-scores dd")).toHaveText(final);
+  await page.locator(`[data-watch="${SECOND}"]`).click();
+  await expect(scores.locator("dt")).toHaveText(names);
+  await page.locator("#replay-toggle").click();
+  await seek(page, second.summary.ticks);
+  await expect(page.locator("#replay-status")).toHaveAttribute("data-state", "finished");
+  await expect(scores.locator("dd")).toHaveText(final);
+  await expect(page.locator("#replay-field-status")).toContainText(`Team score ${second.summary.score.toLocaleString()} pts`);
+  await page.screenshot({ path: `${EVIDENCE}/coop-contributions.png` });
+  await seek(page, 0);
+  await expect(scores.locator("dd")).toHaveText(["0", "0", "0", "0"]);
+  await expect(page.locator("#replay-field-status")).toContainText("Team score 0 pts");
+  await page.keyboard.press("Escape");
+  await expect(scores).toBeHidden();
+}
+
 async function catalogAndPlayback(browser, origin) {
   const { page, log } = await openPage(browser, origin);
   try {
@@ -168,6 +194,7 @@ async function catalogAndPlayback(browser, origin) {
     await expect(page.locator("#records-list")).toContainText("Stage");
     await expect(page.locator("#records-next")).toBeDisabled();
     assert.equal(new URL(log.http.at(-1).url()).searchParams.get("cursor"), CURSOR);
+    await defensePlayback(page);
     await page.locator("#records-prev").click();
     await expect(page.locator("#records-status")).toHaveText("Page 1");
     await playback(page);

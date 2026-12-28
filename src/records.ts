@@ -3,6 +3,7 @@ import { readReplayPage, replayMessage } from "./replayApi.js";
 import type { ReplayPage } from "./replayApi.js";
 import type { ReplaySummary } from "./replayTypes.js";
 import { ReplayView, replayTime } from "./replayView.js";
+import { formatPoints, renderCoopScores } from "./scoreHud.js";
 import { stageName } from "./stages.js";
 
 const ENDED_AT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
@@ -21,12 +22,12 @@ function roster(summary: ReplaySummary): string {
   return summary.seats.map(seat => seatName(summary.mode, seat)).join(" · ");
 }
 
-function details(summary: ReplaySummary): string {
+function details(summary: ReplaySummary, teamLabel = "Team score"): string {
   if (summary.initialStage === null) return roster(summary);
   const first = summary.initialStage;
   const stage = first === summary.finalStage ? `Stage ${first} · ${stageName(first)}`
     : `Stages ${first}–${summary.finalStage} · ${stageName(first)}`;
-  return `${stage} · ${summary.score.toLocaleString()} pts · ${roster(summary)}`;
+  return `${stage} · ${teamLabel} ${formatPoints(summary.score)} pts`;
 }
 
 function recordEntry(summary: ReplaySummary, watch: (button: HTMLButtonElement) => void): HTMLLIElement {
@@ -42,6 +43,13 @@ function recordEntry(summary: ReplaySummary, watch: (button: HTMLButtonElement) 
   const pilots = document.createElement("p");
   pilots.textContent = details(summary);
   description.append(heading, meta, pilots);
+  if (summary.coopScores) {
+    const scores = document.createElement("dl");
+    scores.className = "pilot-scores";
+    scores.setAttribute("aria-label", "Final contributions");
+    renderCoopScores(scores, summary.mode, summary.coopScores);
+    description.append(scores);
+  }
   const button = document.createElement("button");
   button.type = "button";
   button.className = "mode records-action";
@@ -157,7 +165,7 @@ export class Records {
     this.catalog.hidden = true;
     this.player.hidden = false;
     text(this.title, `${ROOM_TITLES[summary.mode]} replay`);
-    text(element("replay-result"), `${result(summary)} · ${details(summary)}`);
+    text(element("replay-result"), `${result(summary)} · ${details(summary, "Final team score")}`);
     text(this.back, "Back to records");
     this.back.focus({ preventScroll: true });
     this.dialog.scrollTop = 0;

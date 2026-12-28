@@ -30,6 +30,8 @@
 #records-list li > div { min-width: 0; overflow-wrap: anywhere; }
 #records-list p { margin-top: 3px; color: var(--dim); font-size: .81rem; line-height: 1.35; }
 #records-list .mode { flex: none; }
+#records-list .pilot-scores { margin-top: 5px; }
+#replay-scores { padding-top: 5px; border-top: 1px solid var(--line); }
 
 .records-pagination:not(:empty) { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .records-pagination:has(button:not([hidden])) { margin-top: 10px; }
@@ -75,7 +77,7 @@
   display: block;
   width: 100%;
   min-height: 44px;
-  margin: -8px 0 0;
+  margin: 0;
   accent-color: var(--amber);
 }
 #replay-speed:focus-visible, #replay-position:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }

@@ -22,6 +22,7 @@ export function classicTimers(classic: ClassicDefense): string {
   const timers: string[] = [];
   if (classic.freezeTicks > 0) timers.push("Clock " + secondsRemaining(classic.freezeTicks));
   if (classic.shovelTicks > 0) timers.push("Shovel " + secondsRemaining(classic.shovelTicks));
+  if (classic.pendingDrops) timers.push(`Drops queued ${classic.pendingDrops}`);
   return timers.join(" · ");
 }
 
