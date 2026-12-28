@@ -6,6 +6,7 @@ import { advanceStageBreak, resolveDefense, startStage } from "./campaign.js";
 import { defenseCount, deployClassicEnemy } from "./classic.js";
 import { advanceClassicTimers } from "./classicItems.js";
 import { advanceCombat, fire } from "./combat.js";
+import { copyCoopScores } from "./coopScore.js";
 import { STARTING_LIVES } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { PICKUP_REACH, advancePickups, collectClassicPickup, playerCooldown } from "./pickups.js";
@@ -49,7 +50,7 @@ export function createState(mode: Mode, seed = 1): State {
   state.classic = { spawned: 0, freezeTicks: 0, shovelTicks: 0 };
   state.remaining = defenseCount(mode);
   for (const column of columns) deployClassicEnemy(state, column);
-  return state;
+  return { ...state, ...copyCoopScores(state) };
 }
 
 export function createCampaign(mode: Mode, seed = 1, pack = DEFAULT_PACK, firstStage = 1): State {
@@ -164,6 +165,7 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
   }
   const next: State = {
     ...state,
+    ...copyCoopScores(state),
     tick: state.tick + 1,
     tiles: [...state.tiles],
     players: state.players.map(nextTank),

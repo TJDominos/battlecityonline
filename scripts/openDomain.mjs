@@ -194,6 +194,7 @@ function arrangeClearedStage(room) {
   const deployed = defenseCount(battlefield.mode);
   battlefield.tick = (deployed - battlefield.enemies.length) * reinforcementInterval(battlefield.mode);
   battlefield.classic.spawned = deployed;
+  battlefield.coopScores.unassigned += deployed * POINTS_PER_ENEMY - battlefield.score;
   battlefield.score = deployed * POINTS_PER_ENEMY;
   battlefield.remaining = 0;
   battlefield.enemies = [];

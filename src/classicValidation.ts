@@ -15,7 +15,7 @@ export const TANK_KEYS = ["id", "x", "y", "dir", "lives", "cooldown", "lastSeq",
 export const PLAYER_KEYS = [...TANK_KEYS, "level", "armor", "rapidTicks", "pickupKind", "pickupTicks"];
 export const MAX_TRANSIENTS = 256;
 
-const CLASSIC_KEYS = [...STATE_KEYS, "classic"];
+const CLASSIC_KEYS = [...STATE_KEYS, "classic", "coopScores"];
 const CAMPAIGN_KEYS = [...CLASSIC_KEYS, "campaign"];
 const CLASSIC_PLAYER_KEYS = [...PLAYER_KEYS, "helmetTicks", "iceTicks"];
 const CLASSIC_ENEMY_KEYS = [...TANK_KEYS, "carrier"];

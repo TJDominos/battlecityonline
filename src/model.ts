@@ -6,6 +6,7 @@ export const STAR_SHIELD_TICKS = 3 * HZ;
 export const MAX_TANK_LEVEL = 3;
 export const MAX_RAPID_TICKS = 120;
 export const MAX_PICKUP_TICKS = 24;
+export const MAX_SQUAD_PICKUPS = 3;
 export const PICKUP_KINDS = ["star", "armor", "rapid"] as const;
 export const CLASSIC_KINDS = ["star", "helmet", "shovel", "grenade", "clock", "life"] as const;
 
@@ -72,6 +73,8 @@ export interface ClassicDefense {
   spawned: number;
   freezeTicks: number;
   shovelTicks: number;
+  /** Unspawned pickup opportunities for the current four-player stage. */
+  pendingDrops?: number;
 }
 
 export interface Campaign {
@@ -85,12 +88,18 @@ export interface Campaign {
   pack: string;
 }
 
+export interface CoopScores {
+  bySeat: Partial<Record<Seat, number>>;
+  unassigned: number;
+}
+
 export interface State {
   tick: number;
   seed: number;
   mode: Mode;
   phase: Phase;
   score: number;
+  coopScores?: CoopScores;
   tiles: string[];
   players: Tank[];
   enemies: Tank[];

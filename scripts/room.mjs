@@ -152,8 +152,10 @@ async function checkCampaignSnapshots() {
 function clearRoomStage(game, state) {
   const { battlefield } = state;
   const target = { ...battlefield.enemies[0], id: "e20" };
+  const score = battlefield.campaign.startScore + 1900;
   const before = {
-    ...battlefield, score: battlefield.campaign.startScore + 1900, enemies: [target], remaining: 0,
+    ...battlefield, score, enemies: [target], remaining: 0,
+    coopScores: { ...battlefield.coopScores, unassigned: battlefield.coopScores.unassigned + score - battlefield.score },
     classic: { spawned: 20, freezeTicks: 8, shovelTicks: 0 },
     bullets: [{ x: target.x, y: target.y + 12, dir: "up", owner: "p1", level: 1 }],
   };

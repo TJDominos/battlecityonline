@@ -89,7 +89,7 @@ function hitTank(state: State, bullet: Bullet): boolean {
   if (target === undefined) return false;
   if (hostile && absorbPlayerHit(state, target, bullet)) return true;
   if (!hostile && target.lives === 1) {
-    defeatEnemy(state, target);
+    defeatEnemy(state, target, bullet.owner);
     return true;
   }
   explode(state, target.x, target.y, 13);

@@ -2,10 +2,12 @@ import { DIRECTIONS } from "./arena.js";
 import { campaignDefense } from "./campaignValidation.js";
 import { CLASSIC_LEVELS, FREEZE_TICKS, HELMET_TICKS, SHOVEL_TICKS, defenseCount } from "./classic.js";
 import { MAX_TRANSIENTS, allowedKeys, classicDefense, classicEnemyCapacity, denseArray } from "./classicValidation.js";
+import { isCoop } from "./coopScore.js";
+import { POINTS_PER_ENEMY } from "./defense.js";
 import {
   CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE,
 } from "./model.js";
-import type { Campaign, ClassicDefense, Mode, State } from "./model.js";
+import type { Campaign, ClassicDefense, CoopScores, Mode, State } from "./model.js";
 import { isVersus, seatsFor } from "./modes.js";
 import { STAGE_BREAK_TICKS, STAGE_COUNT } from "./stages.js";
 import { BASE_TERRAIN, DEFENSE_TERRAIN, ICE_COAST_TICKS, terrainRow } from "./terrain.js";
@@ -18,6 +20,25 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
 
 export function isInteger(value: unknown, minimum = 0, maximum = Number.MAX_SAFE_INTEGER): boolean {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= minimum && value <= maximum;
+}
+
+function enemyPoints(value: unknown): value is number {
+  return typeof value === "number" && isInteger(value) && value % POINTS_PER_ENEMY === 0;
+}
+
+export function isCoopScores(value: unknown, mode: Mode, score: unknown): value is CoopScores {
+  if (!isCoop(mode) || !isRecord(value) || !Object.hasOwn(value, "bySeat") || !Object.hasOwn(value, "unassigned")
+    || Reflect.ownKeys(value).length !== 2 || !isRecord(value.bySeat) || !enemyPoints(value.unassigned)) return false;
+  const { bySeat, unassigned } = value;
+  const roster = seatsFor(mode);
+  if (Reflect.ownKeys(bySeat).length !== roster.length) return false;
+  let total = unassigned;
+  for (const seat of roster) {
+    const points = bySeat[seat];
+    if (!Object.hasOwn(bySeat, seat) || !enemyPoints(points)) return false;
+    total += points;
+  }
+  return Number.isSafeInteger(total) && total === score;
 }
 
 function point(value: Record<string, unknown>): value is Record<string, unknown> & { x: number; y: number } {
@@ -116,6 +137,8 @@ function campaignFields(value: unknown): value is Campaign {
 
 export function isBattlefield(value: unknown, mode: Mode, allowLocalCampaign = false): value is State {
   if (!isRecord(value)) return false;
+  if (isCoop(mode) ? !Object.hasOwn(value, "coopScores") || !isCoopScores(value.coopScores, mode, value.score)
+    : "coopScores" in value) return false;
   if (!("classic" in value)) return !("campaign" in value) && battlefieldShape(value, mode, false);
   const { classic } = value;
   if (isVersus(mode) || !classicCounters(classic, mode) || !classicArrays(value, mode)

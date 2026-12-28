@@ -66,7 +66,7 @@ export function applyClassicPickup(state: State, tank: Tank, kind: ClassicKind):
       rebuildPerimeter(state, "X");
       break;
     case "grenade":
-      for (const enemy of state.enemies) defeatEnemy(state, enemy);
+      for (const enemy of state.enemies) defeatEnemy(state, enemy, tank.id);
       state.enemies = [];
       break;
     case "clock":

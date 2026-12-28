@@ -1,3 +1,4 @@
+import { copyCoopScores } from "./coopScore.js";
 import { defenseLoss } from "./defense.js";
 import type { Campaign, State } from "./model.js";
 import { STAGE_BREAK_TICKS, STAGE_COUNT, stageTiles } from "./stages.js";
@@ -17,16 +18,16 @@ export function startStage(fresh: State, stage: number, pack: string, firstStage
 }
 
 export function advanceStageBreak(state: State, campaign: Campaign, newBattlefield: () => State): State {
-  const tick = state.tick + 1;
+  const progress = { tick: state.tick + 1, score: state.score, ...copyCoopScores(state) };
   if (campaign.advanceTicks > 1) {
-    return { ...state, tick, campaign: { ...campaign, advanceTicks: campaign.advanceTicks - 1 } };
+    return { ...state, ...progress, campaign: { ...campaign, advanceTicks: campaign.advanceTicks - 1 } };
   }
   const fresh = newBattlefield();
   const players = fresh.players.map((tank, index) => {
     const { lives, level, lastSeq, lastFireSeq } = state.players[index];
     return { ...tank, lives, level, lastSeq, lastFireSeq };
   });
-  return startStage({ ...fresh, tick, score: state.score, players }, campaign.stage + 1, campaign.pack, campaign.firstStage);
+  return startStage({ ...fresh, ...progress, players }, campaign.stage + 1, campaign.pack, campaign.firstStage);
 }
 
 export function resolveDefense(state: State): void {
