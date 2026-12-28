@@ -41,8 +41,10 @@ everyone can return to the menu and rejoin for a new match.
 | Local co-op, Amber | WASD | Space |
 | Local co-op, Cyan | Arrow keys | Enter |
 
-Touch controls are available on touchscreens. Shots destroy brick, steel
-blocks shots, and water blocks tanks. In co-op, losing the depot or every
+Touchscreens support moving and firing together. In landscape, use the
+left thumb for directions and the right thumb for Fire. Same-screen
+co-op shows Amber above Cyan. Shots destroy brick, steel blocks shots,
+and water blocks tanks. In co-op, losing the depot or every
 player life ends the match. In 1v1 and 2v2, friendly fire has no effect on
 tanks or bases, and destroying both bases on the same simulation tick
 results in a draw.
@@ -51,6 +53,34 @@ In competitive rooms, a destroyed tank returns to a safe tile near its own
 base after two seconds. If every spawn tile is blocked, it waits for one
 to clear. The tank has up to one second of protection, which ends when
 it fires.
+
+## Upgrades and saves
+
+Co-op starts with stars ahead of the players. Competitive rooms start
+with one random pickup at the center and keep the next drops there.
+Collect stars to improve firing speed, armor to absorb a hit, or bolts for
+temporary rapid fire. An upgrade at maximum level gives rapid fire.
+
+In **Settings**, adjust sound effects or enter fullscreen in a supported
+standalone browser. In the Player Shell, its sound mute takes precedence
+over the game volume and its toolbar handles fullscreen.
+
+Solo saves periodically and when returning to the menu or leaving the
+page. Use **Settings → Save solo** to save on demand and **Continue solo**
+to resume. Starting another Solo run replaces the single slot on its next
+save. The standalone and local room harness use browser storage for solo
+play. A hosted game uses Player Shell storage when provided. Cloud sync
+may stay pending while offline, and saving may be unavailable in Preview
+environments that omit storage. The game reports these states in Settings.
+Local co-op and room games do not use the solo slot.
+
+## Hosted control metadata
+
+Open **Game Overview → Game Controls → Edit Controls** in the Creator
+Portal. Enter the key and action pairs from [docs/controls.json](docs/controls.json)
+and select **Save Controls**. The file lists up to 20 pairs with a key of
+up to 60 characters and an action of up to 100 characters. The Player Shell
+reads the saved game profile. A game build alone does not update that profile.
 
 ## Verify
 
@@ -64,9 +94,14 @@ node scripts/room.mjs
 node scripts/allocation.mjs
 node scripts/acceptance.mjs
 node scripts/multiplayer.mjs
+node scripts/platform.mjs
+node scripts/progress.mjs
+node scripts/app.mjs
 ```
 
 Browser tests bind a loopback port and write screenshots to `.local/`.
+The platform and app tests require `RANDSEED_GAMECREATOR_SOURCE` to exercise
+the pinned runtime in a local Player Shell harness.
 The local server runs one room per mode and keeps sessions in memory.
 It reclaims idle waiting reservations after 30 seconds and vacated
 active matches after two minutes.

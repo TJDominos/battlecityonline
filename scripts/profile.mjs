@@ -6,9 +6,9 @@ const desktop = { width: 1366, height: 768 };
 const laptop = { width: 1280, height: 720 };
 const mobile = { width: 390, height: 844 };
 
-export async function openPlayer(browser, origin, mode, index) {
-  const viewport = [desktop, laptop, mobile, desktop][index];
-  const context = await browser.newContext({ viewport, hasTouch: viewport === mobile, isMobile: viewport === mobile });
+export async function openPlayer(browser, origin, mode, index, viewport = [desktop, laptop, mobile, desktop][index]) {
+  const touch = viewport === mobile || viewport.width === 844;
+  const context = await browser.newContext({ viewport, hasTouch: touch, isMobile: touch });
   const page = await context.newPage();
   const client = { mode, page, context, viewport, errors: [], allocation: undefined, latest: undefined };
   page.on("pageerror", error => client.errors.push(error.message));
@@ -22,12 +22,16 @@ function observeRoom(client, origin) {
   const path = `/rooms/${client.mode}`;
   client.page.on("response", async response => {
     const url = new URL(response.url());
-    if (url.origin !== origin || url.pathname !== path + "/api/match" || !response.ok()) return;
+    const matchPath = url.pathname === path + "/api/match"
+      || (client.mode === "coop" && url.pathname === "/api/match");
+    if (url.origin !== origin || !matchPath || !response.ok()) return;
     client.allocation = (await response.json()).data;
   });
   client.page.on("websocket", socket => {
     const url = new URL(socket.url());
-    if (url.host !== new URL(origin).host || !url.pathname.startsWith(path + "/ws/room/")) return;
+    const roomPath = url.pathname.startsWith(path + "/ws/room/")
+      || (client.mode === "coop" && url.pathname.startsWith("/ws/room/"));
+    if (url.host !== new URL(origin).host || !roomPath) return;
     socket.on("framereceived", ({ payload }) => {
       const frame = JSON.parse(payload.toString());
       if (frame.type === "snapshot") client.latest = frame;
@@ -44,7 +48,7 @@ export function tank(client, seat) {
 }
 
 export async function selectMode(client) {
-  await client.page.locator("#" + client.mode).click();
+  await client.page.locator(client.mode === "coop" ? "#room" : "#" + client.mode).click();
   await expect(client.page.locator("main")).toHaveAttribute("data-room-mode", client.mode);
 }
 
@@ -71,8 +75,7 @@ export async function checkConnected(clients) {
   return { matchId: first.latest.matchId, roomId: first.allocation.roomId };
 }
 
-export async function checkRecovery(local, clients) {
-  const [client] = clients;
+export async function checkRecovery(local, clients, client = clients[0]) {
   const { roomId, playerId } = client.allocation;
   const { matchId, tick } = client.latest;
   const reconnecting = status(client, "reconnecting");
@@ -83,7 +86,7 @@ export async function checkRecovery(local, clients) {
   assert.equal(client.allocation.roomId, roomId);
   assert.equal(client.latest.matchId, matchId);
   await expect.poll(() => client.latest.tick).toBeGreaterThan(tick);
-  await Promise.all(clients.slice(1).map(other => status(other, "connected")));
+  await Promise.all(clients.filter(other => other !== client).map(other => status(other, "connected")));
 }
 
 export async function checkLayout(client) {
@@ -95,7 +98,7 @@ export async function checkLayout(client) {
     content: document.documentElement.scrollWidth,
   }));
   assert.ok(widths.content <= widths.visible, "No horizontal overflow while in a room");
-  if (viewport !== mobile) return;
+  if (viewport !== mobile && viewport.width !== 844) return;
   const touch = await page.locator("#touch-controls").boundingBox();
   assert.ok(touch && touch.y + touch.height <= viewport.height - 8, "Touch controls fit vertically");
 }

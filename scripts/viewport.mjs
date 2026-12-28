@@ -3,7 +3,7 @@ import { mkdir } from "node:fs/promises";
 import { chromium, expect } from "@playwright/test";
 import { createServer, preview } from "vite";
 import {
-  AMBER, CYAN, checkNativeSlider, checkPickupArt, checkRoomTransitions, checkShortTap, checkTouchInput,
+  AMBER, CYAN, checkNativeSlider, checkPickupArt, checkRoomTransitions, checkShortTap, checkThumbReach, checkTouchInput,
   colorCenter as tankPosition,
 } from "./feedback.mjs";
 
@@ -48,6 +48,8 @@ async function checkDesktop(page) {
   for (const id of ["coop4", "duel", "teams"]) await expect(page.locator("#" + id)).toBeHidden();
   await page.screenshot({ path: ".local/ironwood-desktop.png" });
   await page.keyboard.press("Tab");
+  await expect(page.locator("#settings summary")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.locator("#solo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toHaveAttribute("data-mode", "solo");
@@ -81,6 +83,12 @@ async function checkMobile(page, viewport) {
   await page.locator("#solo").tap();
   await expect(page.getByRole("button", { name: "Move up" })).toBeVisible();
   await checkLayout(page, viewport);
+  const wide = viewport.width > viewport.height;
+  if (wide) {
+    await checkThumbReach(page, viewport);
+    await checkTouchInput(page);
+    await page.screenshot({ path: ".local/ironwood-solo-landscape-" + viewport.width + ".png" });
+  }
   if (viewport === mobile) {
     await checkTouchInput(page);
     await page.screenshot({ path: ".local/ironwood-mobile.png" });
@@ -88,7 +96,8 @@ async function checkMobile(page, viewport) {
   await page.locator("#menu").tap();
   await page.locator("#coop").tap();
   await expect(page.locator("#touch-controls .touch-pad:visible")).toHaveCount(2);
-  await expect(page.locator("#touch-help")).toContainText("Amber above, Cyan below.");
+  await expect(page.locator("#touch-help")).toHaveText(/Amber above, Cyan below./);
+  if (wide) await checkThumbReach(page, viewport);
   await checkLayout(page, viewport);
   await page.screenshot({ path: ".local/ironwood-touch-" + viewport.width + "x" + viewport.height + ".png" });
   if (viewport === mobile) await checkCanvasResize(page);
@@ -100,6 +109,7 @@ async function checkCanvasResize(page) {
     await page.setViewportSize(landscape);
     await client.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 8, left: 28, right: 24, bottom: 12 } });
     await checkLayout(page, landscape);
+    await checkThumbReach(page, landscape);
     const layout = await page.locator("main").evaluate(main => ({
       left: main.getBoundingClientRect().left, bottom: Number.parseFloat(getComputedStyle(main).paddingBottom),
     }));

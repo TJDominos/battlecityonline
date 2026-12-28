@@ -6,6 +6,7 @@ import { startLocalRoom } from "../server/local.mjs";
 import {
   checkConnected, checkLayout, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank,
 } from "./profile.mjs";
+import { checkUpgrade, claimCenter, collectDefenseStars, driveBaseAttack } from "./upgrade.mjs";
 
 const roomSizes = { coop4: 4, duel: 2, teams: 4 };
 const testStages = { coop4: "4-player co-op", duel: "1v1", teams: "2v2" };
@@ -46,26 +47,6 @@ async function checkTeamHud(clients, mode) {
     await expect(client.page.locator("#cyan-base")).toHaveText("Secure");
     await expect(client.page.locator(`#${team.toLowerCase()}-base-label`)).toContainText("Your base");
   }
-}
-
-async function driveBaseAttack(clients, winner) {
-  const amber = winner === "amber";
-  const player = clients[amber ? 0 : 1];
-  const seat = amber ? "p1" : "p2";
-  const forward = amber ? "KeyW" : "KeyS";
-  await hold(player.page, [forward], async () => {
-    const y = observe(() => tank(player, seat)?.y);
-    if (amber) await y.toBeLessThanOrEqual(336);
-    else await y.toBeGreaterThanOrEqual(80);
-  });
-  await hold(player.page, [amber ? "KeyD" : "KeyA"], async () => {
-    const x = observe(() => tank(player, seat)?.x);
-    if (amber) await x.toBeGreaterThanOrEqual(208);
-    else await x.toBeLessThanOrEqual(208);
-  });
-  await hold(player.page, [forward, "Space"], async () => {
-    await expect(player.page.locator("main")).toHaveAttribute("data-phase", "won", { timeout: 20_000 });
-  });
 }
 
 async function checkOutcome(clients, winner) {
@@ -113,7 +94,8 @@ async function rematch(clients, previous) {
     const state = client.latest.state.battlefield;
     assert.equal(state.phase, "playing");
     assert.equal(state.score, 0);
-    assert.ok(state.players.every(player => player.lastFireSeq === 0));
+    assert.ok(state.players.every(player => player.lastFireSeq === 0
+      && player.level === 1 && !player.armor && player.rapidTicks === 0));
     assert.deepEqual(client.errors, []);
   }
 }
@@ -139,39 +121,55 @@ async function openRooms(browser, local) {
   return rooms;
 }
 
+async function checkCompetitive(local, clients, mode, winner) {
+  const match = await fillRoom(clients, true);
+  await checkTeamHud(clients, mode);
+  await Promise.all(clients.map(checkLayout));
+  await checkMovementAndFire(clients, true);
+  const claim = await claimCenter(clients, winner === "amber");
+  await checkRecovery(local, clients, claim.client);
+  await checkUpgrade(clients, claim.client, claim.seat, claim.kind);
+  await capture(clients, "center-claim");
+  await driveBaseAttack(clients, winner);
+  const state = await checkOutcome(clients, winner);
+  await capture(clients, "result");
+  await rematch(clients, match);
+  console.log(testStages[mode], { winner: state.winner, tick: state.tick, claim: claim.kind, rematch: true });
+  return match;
+}
+
+async function startSquad(local, squad) {
+  const match = await fillRoom(squad, true);
+  await Promise.all(squad.map(checkLayout));
+  await capture(squad, "start");
+  await collectDefenseStars(squad);
+  await capture(squad, "upgrades");
+  await checkMovementAndFire(squad, false);
+  await expect(squad[2].page.locator("#team-lives")).toBeVisible();
+  await checkRecovery(local, squad);
+  await checkUpgrade(squad, squad[0], "p1", "star");
+  return match;
+}
+
+async function finishSquad(squad, match, started) {
+  const state = await checkOutcome(squad);
+  await capture(squad, "result");
+  await rematch(squad, match);
+  console.log(testStages.coop4, {
+    phase: state.phase, score: state.score, tick: state.tick,
+    elapsedSeconds: Math.round((performance.now() - started) / 1000), rematch: true,
+  });
+}
+
 async function run(browser, local) {
   const rooms = await openRooms(browser, local);
   const started = performance.now();
-  const matches = {};
   try {
-    for (const [mode, clients] of Object.entries(rooms)) {
-      matches[mode] = await fillRoom(clients, true);
-      await Promise.all(clients.map(checkLayout));
-      await capture(clients, "start");
-    }
-    assert.equal(new Set(Object.values(matches).map(match => match.matchId)).size, 3);
-    await checkMovementAndFire(rooms.coop4, false);
-    await expect(rooms.coop4[2].page.locator("#team-lives")).toBeVisible();
-    for (const [mode, winner] of [["duel", "amber"], ["teams", "cyan"]]) {
-      const group = rooms[mode];
-      await checkTeamHud(group, mode);
-      await checkMovementAndFire(group, true);
-      await checkRecovery(local, group);
-      await driveBaseAttack(group, winner);
-      const state = await checkOutcome(group, winner);
-      await capture(group, "result");
-      await rematch(group, matches[mode]);
-      console.log(testStages[mode], { winner: state.winner, tick: state.tick, rematch: true });
-    }
-    const squad = rooms.coop4;
-    await checkRecovery(local, squad);
-    const state = await checkOutcome(squad);
-    await capture(squad, "result");
-    await rematch(squad, matches.coop4);
-    console.log(testStages.coop4, {
-      phase: state.phase, score: state.score, tick: state.tick,
-      elapsedSeconds: Math.round((performance.now() - started) / 1000), rematch: true,
-    });
+    const squad = await startSquad(local, rooms.coop4);
+    const duel = await checkCompetitive(local, rooms.duel, "duel", "amber");
+    const teams = await checkCompetitive(local, rooms.teams, "teams", "cyan");
+    await finishSquad(rooms.coop4, squad, started);
+    assert.equal(new Set([duel.matchId, teams.matchId, squad.matchId]).size, 3);
   } finally {
     await Promise.all(Object.values(rooms).flat().map(client => client.context.close()));
   }

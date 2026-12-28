@@ -2,35 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { chromium, expect } from "@playwright/test";
-import { startHarness } from "./shell.mjs";
-
-function observeAudio() {
-  const NativeAudioContext = window.AudioContext;
-  const probe = { waves: [] };
-  window.soundProbe = probe;
-  window.AudioContext = class extends NativeAudioContext {
-    constructor() {
-      super();
-      probe.context = this;
-    }
-
-    createGain() {
-      const node = super.createGain();
-      if (!probe.output) probe.output = node;
-      return node;
-    }
-
-    createOscillator() {
-      const oscillator = super.createOscillator();
-      const start = oscillator.start.bind(oscillator);
-      oscillator.start = time => {
-        probe.waves.push({ waveform: oscillator.type, time });
-        start(time);
-      };
-      return oscillator;
-    }
-  };
-}
+import { expectGain, observeAudio, startHarness, waveforms } from "./shell.mjs";
 
 async function openHosted(page, harness, options, flags = []) {
   await page.goto(harness.shell.href);
@@ -45,15 +17,6 @@ async function status(frame) {
   const body = frame.locator("body");
   await expect(body).toHaveAttribute("data-fixture-ready", "true", { timeout: 10_000 });
   return body.evaluate(() => game.status());
-}
-
-async function expectGain(frame, value) {
-  await expect.poll(() => frame.locator("body").evaluate(() => soundProbe.output?.gain.value))
-    .toBeCloseTo(value);
-}
-
-async function waveforms(frame) {
-  return frame.locator("body").evaluate(() => soundProbe.waves.map(wave => wave.waveform));
 }
 
 async function playCues(frame) {

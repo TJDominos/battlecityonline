@@ -4,87 +4,50 @@ import { performance } from "node:perf_hooks";
 import { chromium, expect } from "@playwright/test";
 import { startLocalRoom } from "../server/local.mjs";
 
-const timeout = 15_000;
-const viewport = { width: 1366, height: 768 };
-
-async function openPlayer(browser, origin) {
-  const context = await browser.newContext({ viewport });
-  const page = await context.newPage();
-  const client = { page, context, errors: [], allocation: undefined, latest: undefined };
-  page.on("pageerror", error => client.errors.push(error.message));
-  page.on("response", async response => {
-    const url = new URL(response.url());
-    if (url.origin !== origin || url.pathname !== "/api/match" || !response.ok()) return;
-    client.allocation = (await response.json()).data;
-  });
-  page.on("websocket", socket => {
-    const url = new URL(socket.url());
-    if (url.host !== new URL(origin).host || !url.pathname.startsWith("/ws/room/")) return;
-    socket.on("framereceived", ({ payload }) => {
-      const frame = JSON.parse(payload.toString());
-      if (frame.type === "snapshot") client.latest = frame;
-    });
-  });
-  await page.goto(origin);
-  await expect(page.locator("#arena canvas")).toBeVisible();
-  return client;
-}
-
-function status(client, value) {
-  return expect(client.page.locator("#room-status")).toHaveAttribute("data-connection", value, { timeout });
-}
+import { checkThumbReach, controlPoint } from "./feedback.mjs";
+import { checkConnected, checkRecovery, checkWaiting, hold, observe, openPlayer, selectMode, tank } from "./profile.mjs";
+import { checkLocalUpgrades, checkUpgrade, collectDefenseStars } from "./upgrade.mjs";
 
 async function enterRoom(first, second) {
-  await first.page.locator("#room").click();
-  await status(first, "matching");
-  await second.page.locator("#room").click();
-  await Promise.all([status(first, "connected"), status(second, "connected")]);
-  assert.equal(first.allocation.roomId, second.allocation.roomId);
-  assert.notEqual(first.allocation.playerId, second.allocation.playerId);
-  assert.equal(first.latest.matchId, second.latest.matchId);
-  await expect(first.page.locator("main")).toHaveAttribute("data-seat", "p1");
-  await expect(second.page.locator("main")).toHaveAttribute("data-seat", "p2");
-  return first.latest.matchId;
-}
-
-function tank(client, seat) {
-  return client.latest?.state.battlefield.players.find(player => player.id === seat);
-}
-
-async function hold(page, key, verify) {
-  await page.keyboard.down(key);
-  try {
-    await verify();
-  } finally {
-    await page.keyboard.up(key);
-  }
+  await selectMode(first);
+  await checkWaiting(first);
+  await selectMode(second);
+  return checkConnected([first, second]);
 }
 
 async function checkAction(player, observer, seat, moveKey, fireKey) {
   const { y, lastFireSeq } = tank(player, seat);
   await player.page.bringToFront();
-  await hold(player.page, moveKey, async () => {
+  await hold(player.page, [moveKey], async () => {
     await expect.poll(() => tank(observer, seat)?.y).toBeLessThan(y);
   });
   await expect.poll(() => tank(player, seat)?.dir).toBe("up");
-  await hold(player.page, fireKey, async () => {
+  await hold(player.page, [fireKey], async () => {
     await expect.poll(() => tank(observer, seat)?.lastFireSeq).toBeGreaterThan(lastFireSeq);
   });
   await expect.poll(() => tank(player, seat)?.lastFireSeq).toBeGreaterThan(lastFireSeq);
 }
 
-async function checkReconnect(local, first, second, matchId) {
-  const { playerId, roomId } = first.allocation;
-  const firstStatus = first.page.locator("#room-status");
-  const reconnecting = expect(firstStatus).toHaveAttribute("data-connection", "reconnecting");
-  local.disconnectPlayer(playerId);
-  await reconnecting;
-  await status(first, "connected");
-  await status(second, "connected");
-  assert.equal(first.allocation.roomId, roomId);
-  assert.equal(first.allocation.playerId, playerId);
-  assert.equal(first.latest.matchId, matchId);
-  await expect(first.page.locator("main")).toHaveAttribute("data-seat", "p1");
+async function checkLandscapeRoom(player, observer) {
+  const { page, viewport } = player;
+  await checkThumbReach(page, viewport);
+  const { y, lastFireSeq } = tank(player, "p2");
+  const up = page.getByRole("button", { name: "Move up" });
+  const fire = page.getByRole("button", { name: "Fire" });
+  const touchPoints = [await controlPoint(up, 1), await controlPoint(fire, 2)];
+  const session = await page.context().newCDPSession(page);
+  try {
+    await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints });
+    await Promise.all([
+      observe(() => tank(observer, "p2")?.y).toBeLessThan(y),
+      observe(() => tank(observer, "p2")?.lastFireSeq).toBeGreaterThan(lastFireSeq),
+    ]);
+    await page.screenshot({ path: ".local/ironwood-room-landscape-844.png" });
+    await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect(page.locator(".touch [data-held]")).toHaveCount(0);
+  } finally {
+    await session.detach();
+  }
 }
 
 async function checkTerminal(first, second, started) {
@@ -110,29 +73,38 @@ async function checkTerminal(first, second, started) {
 
 async function checkRematch(first, second, originalMatch) {
   await Promise.all([first.page.locator("#menu").click(), second.page.locator("#menu").click()]);
+  for (const client of [first, second]) {
+    client.latest = undefined;
+    client.allocation = undefined;
+  }
   const rematch = await enterRoom(first, second);
-  assert.notEqual(rematch, originalMatch);
+  assert.notEqual(rematch.matchId, originalMatch);
+  assert.ok(first.latest.state.battlefield.players.every(player => player.level === 1));
   await expect(first.page.locator("main")).toHaveAttribute("data-phase", "playing");
   await expect(second.page.locator("main")).toHaveAttribute("data-phase", "playing");
   assert.deepEqual([...first.errors, ...second.errors], []);
 }
 
 async function run(browser, local) {
-  const first = await openPlayer(browser, local.origin);
-  const second = await openPlayer(browser, local.origin);
+  const first = await openPlayer(browser, local.origin, "coop", 0);
+  const second = await openPlayer(browser, local.origin, "coop", 1, { width: 844, height: 390 });
   const started = performance.now();
   try {
-    const originalMatch = await enterRoom(first, second);
+    await checkLocalUpgrades(first.page);
+    const { matchId } = await enterRoom(first, second);
     await checkAction(first, second, "p1", "KeyW", "Space");
     await checkAction(second, first, "p2", "ArrowUp", "Enter");
+    await checkLandscapeRoom(second, first);
+    await collectDefenseStars([first, second]);
     await Promise.all([
       first.page.screenshot({ path: ".local/ironwood-room-amber.png" }),
       second.page.screenshot({ path: ".local/ironwood-room-cyan.png" }),
     ]);
     console.log("Two room screenshots saved.");
-    await checkReconnect(local, first, second, originalMatch);
+    await checkRecovery(local, [first, second]);
+    await checkUpgrade([first, second], first, "p1", "star");
     await checkTerminal(first, second, started);
-    await checkRematch(first, second, originalMatch);
+    await checkRematch(first, second, matchId);
   } finally {
     await Promise.all([first.context.close(), second.context.close()]);
   }

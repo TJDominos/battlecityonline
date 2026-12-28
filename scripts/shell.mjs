@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
+import { expect } from "@playwright/test";
 
 const GAME_ID = "ironwood-platform-fixture";
 const root = fileURLToPath(new URL("../", import.meta.url));
@@ -169,4 +170,42 @@ export async function startHarness(t) {
   const shell = await startServer(t, "/shell-fixture.html", shellPage, ".local/platform-shell-vite");
   game.searchParams.set("host", shell.origin);
   return { game, shell, app: new URL("/" + game.search, game) };
+}
+
+export function observeAudio() {
+  const NativeAudioContext = window.AudioContext;
+  const probe = { waves: [] };
+  window.soundProbe = probe;
+  window.AudioContext = class extends NativeAudioContext {
+    constructor() {
+      super();
+      probe.context = this;
+      probe.output = undefined;
+    }
+
+    createGain() {
+      const node = super.createGain();
+      if (this === probe.context && !probe.output) probe.output = node;
+      return node;
+    }
+
+    createOscillator() {
+      const oscillator = super.createOscillator();
+      const start = oscillator.start.bind(oscillator);
+      oscillator.start = time => {
+        probe.waves.push({ waveform: oscillator.type, time });
+        start(time);
+      };
+      return oscillator;
+    }
+  };
+}
+
+export async function expectGain(frame, value) {
+  await expect.poll(() => frame.locator("body").evaluate(() => soundProbe.output?.gain.value))
+    .toBeCloseTo(value);
+}
+
+export async function waveforms(frame) {
+  return frame.locator("body").evaluate(() => soundProbe.waves.map(wave => wave.waveform));
 }

@@ -48,7 +48,7 @@ export async function checkNativeSlider(page) {
   await page.locator("#arena").focus();
 }
 
-async function controlPoint(button, id) {
+export async function controlPoint(button, id) {
   const bounds = await button.boundingBox();
   assert.ok(bounds, "Touch control is rendered");
   return { id, x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2 };
@@ -121,4 +121,35 @@ export async function checkRoomTransitions(page) {
   await page.evaluate(() => window.dispatchEvent(new Event("blur")));
   await expect.poll(async () => (await immediateInputs(page)).at(-1)?.dir).toBeNull();
   await page.keyboard.up("KeyW");
+}
+
+export async function checkThumbReach(page, viewport) {
+  const bounds = await page.locator("#arena").boundingBox();
+  assert.ok(bounds, "Landscape battlefield is visible");
+  assert.ok(Math.abs(bounds.x + bounds.width / 2 - viewport.width / 2) <= 12, "Battlefield is centered");
+  for (const element of await page.locator(".hud, #loadout").all()) {
+    const box = await element.boundingBox();
+    assert.ok(box && box.y + box.height <= viewport.height - 5,
+      "Landscape HUD and loadout fit: " + JSON.stringify({ box, viewport }));
+  }
+  const height = await page.evaluate(() => document.body.scrollHeight);
+  assert.ok(height <= viewport.height, "Landscape match fits without scrolling");
+  const pads = await page.locator(".touch-pad:visible").all();
+  assert.ok(pads.length);
+  for (const pad of pads) {
+    const directions = await pad.locator(".dpad button").all();
+    const fire = await controlPoint(pad.getByRole("button", { name: "Fire" }), 2);
+    assert.ok(fire.x > bounds.x + bounds.width && viewport.width - fire.x <= 90, "Fire is in the right grip");
+    for (const direction of directions) {
+      const point = await controlPoint(direction, 1);
+      assert.ok(point.x < bounds.x && point.x <= 190, "Every direction is within the left grip");
+      assert.ok(Math.abs(point.y - fire.y) <= 50, "Both grips rest at the same height");
+    }
+  }
+  const reachable = await page.locator(".touch-pad:visible button").evaluateAll(buttons =>
+    buttons.every(button => {
+      const { x, y, width, height } = button.getBoundingClientRect();
+      return width >= 44 && height >= 44 && document.elementFromPoint(x + width / 2, y + height / 2) === button;
+    }));
+  assert.ok(reachable, "All thumb targets are at least 44px and unobstructed");
 }

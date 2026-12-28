@@ -59,12 +59,11 @@ p, h1, h2 { margin: 0; }
   background: var(--ink);
   clip-path: polygon(44% 0, 57% 0, 57% 28%, 70% 28%, 70% 14%, 93% 14%, 93% 100%, 70% 100%, 70% 89%, 30% 89%, 30% 100%, 7% 100%, 7% 14%, 30% 14%, 30% 28%, 44% 28%);
 }
-.masthead-label, .field-top, .hud span {
+.field-top, .hud span {
   font: 700 .69rem/1.3 ui-monospace, "Courier New", monospace;
   letter-spacing: .085em;
   text-transform: uppercase;
 }
-.masthead-label { color: var(--dim); text-align: right; }
 .station {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(232px, .53fr);
@@ -209,7 +208,7 @@ kbd[data-held] { color: var(--ink); background: var(--amber); }
 }
 @media (pointer: coarse) and (orientation: portrait) {
   .cabinet { width: min(100% - 22px, 660px); padding-block: max(10px, var(--safe-top)) max(10px, var(--safe-bottom)); }
-  .masthead { margin-bottom: 10px; padding-bottom: 8px; }
+  .masthead { margin-bottom: 5px; padding-bottom: 3px; }
   .station { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
   .field {
     width: min(100%, max(230px, 100dvh - 425px - var(--safe-top) - var(--safe-bottom)));
@@ -244,4 +243,63 @@ kbd[data-held] { color: var(--ink); background: var(--amber); }
   .hud span { font-size: .61rem; }
   .hud strong { font-size: .95rem; }
   #loadout { padding-block: 3px; }
+}
+
+#settings { position: relative; flex-shrink: 0; }
+#settings summary {
+  width: fit-content;
+  min-height: 44px;
+  padding: 11px 10px;
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: #242c26;
+  font-weight: 700;
+}
+#settings summary:focus-visible, #sound-effects:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.settings-content {
+  position: absolute;
+  z-index: 2;
+  inset-inline-end: 0;
+  top: calc(100% + 4px);
+  width: min(260px, 75vw);
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid #63715e;
+  background: #242c26;
+  box-shadow: 0 6px 24px #080c08a3;
+}
+#sound-effects { width: 100%; margin: 0; min-height: 30px; accent-color: var(--amber); }
+#settings-status, #save-status, #progress-status { color: #c9d6c1; font-size: .85rem; line-height: 1.3; overflow-wrap: anywhere; }
+#progress-status { margin-top: 5px; }
+
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 560px) {
+  .station:has(.touch:not([hidden])) {
+    position: relative;
+    grid-template-columns: minmax(145px, 1fr) min(58%, max(200px, 100dvh - var(--field-reserve) - var(--safe-top) - var(--safe-bottom))) minmax(145px, 1fr);
+    gap: 8px;
+    align-items: start;
+    --field-reserve: 162px;
+  }
+  [data-mode="coop"] .station:has(.touch:not([hidden])) { --field-reserve: 169px; }
+  .station:has(.touch:not([hidden])) .field { grid-area: 1 / 2; width: 100%; }
+  .panel:has(.touch:not([hidden])) { position: static; grid-area: 1 / 3; gap: 4px; }
+  .panel:has(.touch:not([hidden])) #match-buttons { position: static; order: -2; }
+  .panel:has(.touch:not([hidden])) .help { position: absolute; right: 0; bottom: 0; width: min(21%, 176px); }
+  .panel:has(.touch:not([hidden])) #touch-help { display: none; }
+  .touch:not([hidden]) {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    align-content: center;
+    row-gap: clamp(8px, 3vh, 24px);
+    pointer-events: none;
+  }
+  .touch:not([hidden]) button { pointer-events: auto; }
+  .touch:not([hidden]) .fire { width: clamp(56px, 13vw, 100px); height: 62px; }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 500px) {
+  .masthead { margin-bottom: 3px; padding-bottom: 2px; }
+  #settings summary { min-height: 36px; padding-block: 7px; }
 }

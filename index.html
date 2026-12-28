@@ -13,7 +13,17 @@
         <span class="emblem" aria-hidden="true"><i></i></span>
         <h1 aria-label="Ironwood"><canvas id="wordmark" width="50" height="7" aria-hidden="true"></canvas></h1>
       </div>
-      <span class="masthead-label">Tank defense</span>
+      <details id="settings">
+        <summary>Settings</summary>
+        <div class="settings-content">
+          <label for="sound-effects">Sound effects</label>
+          <input id="sound-effects" type="range" min="0" max="100" value="100" />
+          <button id="fullscreen" class="mode" type="button" hidden>Fullscreen</button>
+          <button id="save-solo" class="mode" type="button" hidden>Save solo</button>
+          <p id="settings-status" role="status" hidden></p>
+          <p id="save-status" role="status" hidden></p>
+        </div>
+      </details>
     </header>
 
     <div class="station">
@@ -51,6 +61,7 @@
             <button id="solo" class="mode primary" type="button">Solo</button>
             <button id="coop" class="mode" type="button">Local co-op</button>
           </div>
+          <button id="continue-solo" class="mode" type="button" hidden>Continue solo <span aria-hidden="true">›</span></button>
           <div class="mode-group room-modes" role="group" aria-label="Room games">
             <button id="room" class="mode" type="button">Room co-op</button>
             <button id="coop4" class="mode" type="button" hidden>4-player co-op</button>
@@ -62,6 +73,7 @@
           <button id="restart" class="mode primary" type="button" hidden>Play again <span aria-hidden="true">›</span></button>
           <button id="menu" class="mode" type="button">Back to menu <span aria-hidden="true">›</span></button>
         </div>
+        <p id="progress-status" role="status" hidden></p>
         <p id="room-status" role="status" hidden></p>
         <div id="touch-controls" class="touch" aria-label="Touch controls" hidden></div>
         <div class="help">

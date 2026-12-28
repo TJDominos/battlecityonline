@@ -3,8 +3,11 @@ import { Controls } from "./controls.js";
 import { element, renderBriefing, renderHelp, renderHud, roomStatusText, seatName, text } from "./hud.js";
 import type { Input, Mode, RoomMode, Seat, State } from "./model.js";
 import { isRoomMode, ROOM_MODES } from "./modes.js";
+import { createPlatform } from "./platform.js";
+import { createProgress } from "./progress.js";
 import { joinRoom } from "./room.js";
 import { startScene } from "./scene.js";
+import { setupSettings } from "./settings.js";
 import { createState, step } from "./simulation.js";
 import "./style.css";
 
@@ -30,6 +33,17 @@ let state = createState("coop");
 let run: Run = { kind: "menu" };
 let lastRoomInput: Input | undefined;
 const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput(true));
+const platform = createPlatform();
+const settings = setupSettings(platform, saveSolo, () => arena.focus({ preventScroll: true }));
+const progress = createProgress(platform.ready, settings.showProgress);
+
+function saveSolo(): Promise<void> {
+  return run.kind === "local" && run.mode === "solo" ? progress.save(state) : Promise.resolve();
+}
+
+function unlockSound(event: Event): void {
+  if (event.isTrusted) platform.unlock();
+}
 
 function roomModes(): readonly RoomMode[] {
   if (import.meta.env.DEV && document.querySelector('meta[name="ironwood-local-room"]')) return ROOM_MODES;
@@ -80,26 +94,34 @@ function renderMenu(): void {
   if (room) reportRoom(room);
   const label = room?.seat ? seatName(room.mode, room.seat) : undefined;
   controls.show(stopped || waiting || run.kind === "menu" ? "off" : run.kind === "local" ? run.mode : "solo", label);
+  settings.setRun(run.kind === "menu", run.kind === "local" && run.mode === "solo", !stopped);
   renderBriefing(state, room?.mode, room?.seat);
   renderHelp(run.kind === "local" && run.mode === "coop", run.kind !== "menu" && !stopped && !waiting);
 }
 
 function showState(next: State): void {
   const phaseChanged = state.phase !== next.phase;
+  platform.play(state, next);
   state = next;
   if (run.kind === "local") controls.sync(state.players[0], state.players[1]);
+  if (run.kind === "local" && run.mode === "solo") progress.observe(state);
   renderStats();
   if (phaseChanged) renderMenu();
 }
 
-function enter(next: Run): void {
+function enter(next: Run, restored?: State): void {
   const previous = run;
+  if (next.kind === "menu") void saveSolo();
+  settings.close();
   run = next;
   if (previous.kind === "room") previous.link?.close();
   controls.reset();
   lastRoomInput = undefined;
   const seed = next.kind === "local" ? crypto.getRandomValues(new Uint32Array(1))[0] : 1;
-  state = createState(next.kind === "menu" ? "coop" : next.mode, seed);
+  const initial = restored ?? createState(next.kind === "menu" ? "coop" : next.mode, seed);
+  platform.play(state, initial);
+  state = initial;
+  if (next.kind === "local" && next.mode === "solo") progress.observe(state);
   if (next.kind === "local") controls.sync(state.players[0], state.players[1]);
   renderStats();
   renderMenu();
@@ -147,11 +169,23 @@ function setupRoomModes(): void {
 }
 
 arena.tabIndex = -1;
+document.addEventListener("pointerdown", unlockSound, { capture: true, passive: true });
+document.addEventListener("keydown", unlockSound, { capture: true });
+element("continue-solo").addEventListener("click", () => {
+  const restored = progress.resume();
+  if (restored) enter({ kind: "local", mode: "solo" }, restored);
+});
 element("solo").addEventListener("click", () => enter({ kind: "local", mode: "solo" }));
 element("coop").addEventListener("click", () => enter({ kind: "local", mode: "coop" }));
 restart.addEventListener("click", () => { if (run.kind === "local") enter(run); });
 menuButton.addEventListener("click", () => enter({ kind: "menu" }));
-window.addEventListener("pagehide", () => { if (run.kind === "room") enter({ kind: "menu" }); });
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") void saveSolo();
+});
+window.addEventListener("pagehide", () => {
+  if (run.kind === "room") enter({ kind: "menu" });
+  else void saveSolo();
+});
 setupRoomModes();
 drawWordmark(element("wordmark"));
 renderStats();
