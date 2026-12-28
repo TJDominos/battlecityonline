@@ -1,5 +1,5 @@
 import Phaser from "phaser";
-import { DELTA as VECTORS } from "./arena.js";
+import { cellAt, DELTA as VECTORS } from "./arena.js";
 import { groundKey, makeTextures, surfaceKey } from "./art.js";
 import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, projectileSpeed } from "./classic.js";
 import { drawEnemyFeedback, drawPickup, drawTankFeedback, MuzzleFlashes } from "./feedback.js";
@@ -7,6 +7,7 @@ import { COLS, HZ, ROWS, TILE } from "./model.js";
 import type { Bullet, Direction, Effect, Mode, Seat, State, Tank } from "./model.js";
 
 import { isVersus, teamFor } from "./modes.js";
+import { shoreEdges, wallKey } from "./terrainArt.js";
 
 const FRAME_MS = 1000 / HZ;
 const CARRIER_FLASH_MS = 250;
@@ -30,22 +31,40 @@ function drawBullet(ink: Phaser.GameObjects.Graphics, bullet: Bullet, classic: b
   ink.fillStyle(0xfff1d4).fillRect(x - 1, y - 1, 3, 3);
 }
 
-function drawBlast(ink: Phaser.GameObjects.Graphics, effect: Effect): void {
+function drawBlast(ink: Phaser.GameObjects.Graphics, effect: Effect, steel: boolean): void {
   const spread = Math.max(3, 20 - effect.ttl * 2);
   const size = Math.max(2, Math.min(7, effect.ttl));
   const alpha = Math.min(1, effect.ttl / 5);
   const x = Math.round(effect.x);
   const y = Math.round(effect.y);
-  ink.fillStyle(0xbf5932, alpha * .7).fillCircle(x, y, spread + 3);
-  if (effect.ttl >= 4) ink.fillStyle(0xffd184, alpha).fillRect(x - 3, y - 3, 6, 6);
+  const [smoke, flash, light, dark, spark] = steel
+    ? [0x59717a, 0xe8f7ed, 0xc5e4de, 0x83afba, 0xeffaf3]
+    : [0xbf5932, 0xffd184, 0xffb258, 0xd57544, 0xffde9b];
+  ink.fillStyle(smoke, alpha * .7).fillCircle(x, y, spread + 3);
+  if (effect.ttl >= 4) ink.fillStyle(flash, alpha).fillRect(x - 3, y - 3, 6, 6);
   PARTICLES.forEach(([dx, dy], i) => {
-    ink.fillStyle(i % 2 ? 0xffb258 : 0xd57544, alpha);
+    ink.fillStyle(i % 2 ? light : dark, alpha);
     ink.fillRect(x + dx * spread - 1, y + dy * spread - 1, size, size);
-    ink.fillStyle(0xffde9b, alpha * .65).fillRect(x + dx * (spread + 5), y + dy * (spread + 5), 2, 2);
+    ink.fillStyle(spark, alpha * .65).fillRect(x + dx * (spread + 5), y + dy * (spread + 5), 2, 2);
   });
 }
 
+function drawIceTracks(ink: Phaser.GameObjects.Graphics, tiles: readonly string[], tank: Tank, x: number, y: number): void {
+  if (cellAt(tiles, x, y) !== "I") return;
+  const [dx, dy] = VECTORS[tank.dir];
+  const treadOffset = 8;
+  const trailOffset = 15;
+  for (const side of [-treadOffset, treadOffset]) {
+    const trailX = Math.round(x - dx * trailOffset + dy * side);
+    const trailY = Math.round(y - dy * trailOffset + dx * side);
+    if (cellAt(tiles, trailX, trailY) === "I") {
+      ink.fillStyle(0xe7f8ee, .75).fillRect(trailX, trailY, 1 + Math.abs(dx) * 2, 1 + Math.abs(dy) * 2);
+    }
+  }
+}
+
 interface Cell {
+  ground: Phaser.GameObjects.Image;
   image: Phaser.GameObjects.Image;
   tile: string;
   variant: number;
@@ -88,6 +107,8 @@ class Arena extends Phaser.Scene {
   }
 
   create(): void {
+    // Phaser's Canvas rounding pads sprites, which makes walls bleed into adjacent cells.
+    this.cameras.main.setRoundPixels(false);
     makeTextures(this);
     for (let row = 0; row < ROWS; row++) this.makeRow(row);
     this.ink = this.add.graphics().setDepth(4);
@@ -100,8 +121,8 @@ class Arena extends Phaser.Scene {
     const y = (row + .5) * TILE;
     for (let col = 0; col < COLS; col++) {
       const x = (col + .5) * TILE;
-      this.add.image(x, y, groundKey(col, row));
       this.cells.push({
+        ground: this.add.image(x, y, groundKey(col, row)),
         image: this.add.image(x, y, "loam0").setVisible(false),
         tile: ".",
         variant: (col * 5 + row * 7) % 12,
@@ -119,25 +140,32 @@ class Arena extends Phaser.Scene {
     if (this.drawnState && (state.tick < this.drawnState.tick || state.mode !== this.drawnState.mode)) this.resetTanks();
     this.drawnState = state;
     const tanks = [...state.players, ...state.enemies];
-    this.paintTerrain(state, time);
+    this.paintTerrain(state, this.reducedMotion.matches ? 0 : time);
     const flash = this.reducedMotion.matches || Math.floor(time / CARRIER_FLASH_MS) % 2 === 0;
-    this.paintArmor(tanks, state.mode, state.classic !== undefined, flash);
-    this.paintMarks(state);
     this.ink.clear();
+    this.paintArmor(tanks, state, flash);
+    this.paintMarks(state);
     this.muzzles.paint(this.ink, tanks, time);
     state.bullets.forEach(bullet => drawBullet(this.ink, bullet, state.classic !== undefined));
-    state.effects.forEach(effect => drawBlast(this.ink, effect));
+    state.effects.forEach(effect => {
+      const tile = cellAt(state.tiles, effect.x, effect.y);
+      drawBlast(this.ink, effect, wallKey(tile, 0)?.startsWith("steel") ?? false);
+    });
     state.pickups.forEach(pickup => drawPickup(this.marks, pickup, time));
   }
 
   private paintTerrain(state: State, time: number): void {
     this.cells.forEach((cell, index) => {
-      const tile = state.tiles[Math.floor(index / COLS)]?.[index % COLS] ?? ".";
+      const col = index % COLS;
+      const row = Math.floor(index / COLS);
+      const tile = state.tiles[row]?.[col] ?? ".";
       if (cell.tile !== tile) {
         cell.tile = tile;
+        cell.ground.setTexture(groundKey(col, row, tile === "*"));
         cell.image.setDepth(tile === "*" ? 3 : 1);
       }
-      const key = surfaceKey(tile, cell.variant, state.baseAlive, time, state.enemyBaseAlive);
+      const shore = tile === "~" ? shoreEdges(state.tiles, col, row) : 0;
+      const key = surfaceKey(tile, cell.variant, state.baseAlive, time, state.enemyBaseAlive, shore);
       cell.image.setVisible(key !== undefined);
       if (key && key !== cell.image.texture.key) cell.image.setTexture(key);
     });
@@ -149,13 +177,14 @@ class Arena extends Phaser.Scene {
     this.muzzles.clear();
   }
 
-  private paintArmor(tanks: Tank[], mode: Mode, classic: boolean, flash: boolean): void {
+  private paintArmor(tanks: Tank[], state: State, flash: boolean): void {
+    const { mode, classic, tiles } = state;
     const active = new Set<string>();
     tanks.forEach(tank => {
       if (tank.lives <= 0) return;
       active.add(tank.id);
       const color = classic && tank.carrier ? (flash ? "carrier-lit" : "carrier") : armorColor(mode, tank.id);
-      this.paintTank(tank, color);
+      this.paintTank(tank, color, tiles);
     });
     for (const [id, sprite] of this.tanks) {
       if (active.has(id)) continue;
@@ -200,7 +229,7 @@ class Arena extends Phaser.Scene {
     this.marks.fillStyle(0x9cbb9d).fillRect(x - 3, bottom, 6, 2);
   }
 
-  private paintTank(tank: Tank, color: string): void {
+  private paintTank(tank: Tank, color: string, tiles: readonly string[]): void {
     const sprite = this.tanks.get(tank.id);
     if (!sprite) {
       const next = this.add.image(tank.x, tank.y, color + "0").setDepth(2).setAngle(ROTATION[tank.dir]);
@@ -215,6 +244,7 @@ class Arena extends Phaser.Scene {
     sprite.travel = distance >= TILE ? 0 : (sprite.travel + distance * fraction) % 10;
     const texture = color + Math.floor(sprite.travel / 5);
     image.setPosition(x, y).setAngle(ROTATION[tank.dir]);
+    if (distance >= 1 && distance < TILE && !this.reducedMotion.matches) drawIceTracks(this.ink, tiles, tank, x, y);
     if (image.texture.key !== texture) image.setTexture(texture);
   }
 }
