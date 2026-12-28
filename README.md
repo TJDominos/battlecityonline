@@ -1,7 +1,7 @@
 # battlecityonline
 
-Ironwood is a browser tank game with solo defense, shared-keyboard co-op,
-and multiplayer rooms backed by the RandSeed SDKs.
+Ironwood is a browser tank game with a 35-stage defense campaign,
+shared-keyboard co-op, and an online lobby backed by the RandSeed SDKs.
 
 ## Run locally
 
@@ -23,15 +23,19 @@ npm run room
 ```
 
 Open [localhost:4179](http://localhost:4179) and choose **Solo** or
-**Local co-op** to start immediately. For a room, use one browser profile
-per player and select the same mode in each. Tabs sharing a profile share
-its seat. Four players need four independent profiles. After the result,
-everyone can return to the menu and rejoin for a new match.
+**Local co-op** to start immediately. Select **Online lobby** to join the
+shared Open Room. Use one browser profile per online player in the local
+harness. Tabs in the same profile share a seat. Choose the same mode in
+each profile and the match starts when its waiting room fills. Everyone
+can choose **Rematch** or **Back to lobby** from their result.
+
+See [Open Room play and hosting](docs/open-room.md) for waiting rooms,
+reconnection, local capacity, and the hosted setup.
 
 | Room mode | Seats | Goal |
 | --- | ---: | --- |
 | Room co-op | 2 | Defend the depot and clear the enemy armor. |
-| 4-player co-op | 4 | Defend the depot together against 24 enemy tanks. |
+| 4-player co-op | 4 | Defend the depot as a team through all 35 stages. |
 | 1v1 | 2 | Destroy the other team's base. |
 | 2v2 | 4 | Destroy the other team's base with a teammate. |
 
@@ -46,12 +50,21 @@ left thumb for directions and the right thumb for Fire. Same-screen
 co-op shows Amber above Cyan. Shots destroy brick, and water blocks tanks.
 In defense, a level-four shot can also break steel inside the arena.
 
-Solo, local co-op, and two-player room co-op each have 20 enemies.
-Four-player room co-op has 24. Each player starts with three lives,
-including the current tank. Same-screen co-op shows both players' lives. Online co-op
-shows your lives and the team's remaining total. The match ends if enemy
-fire destroys the depot or all players run out of lives. The result names
-the cause and keeps the final score, enemy count, and base status visible.
+## Defense campaign
+
+Solo, local co-op, and two-player online co-op have 20 enemy tanks per
+stage. Four-player online co-op has 24. Each player starts the campaign
+with three lives, including the current tank. Clear the stage with the
+depot intact to start the next one after a three-second break. Score,
+remaining lives, and tank levels carry forward. Clearing stage 35 wins
+the campaign.
+
+Same-screen co-op shows both players' lives. Online co-op shows your lives
+and the team's remaining total. The campaign ends if enemy fire destroys
+the depot or all players run out of lives. The result names the cause and
+keeps the final score, enemy count, and base status visible.
+
+### Competitive matches
 
 In 1v1 and 2v2, friendly fire has no effect on tanks or bases, and
 destroying both bases on the same simulation tick results in a draw.
@@ -82,8 +95,11 @@ describes the carriers and item effects. The current 10.6-second Helmet
 and Clock and 21.3-second Shovel durations are gameplay estimates based
 on [community guides](https://yesthisgame.com/blog/battle-city-power-ups/)
 and [the Virtual Console wiki](https://w.atwiki.jp/nintendo_vc/pages/210.html).
-The game uses its own arena and artwork. See [local stage text files](docs/local-stages.md)
-for the optional reader for player-authored stages.
+The game uses its own arenas and artwork. See [local stage packs](docs/local-stages.md)
+for preparing a 35-stage pack from player-authored maps. Import the
+validated JSON in **Settings → Local campaign** on the standalone menu
+and select **Imported stages** before starting Solo or local co-op. Your
+browser stores the pack locally. Online co-op always uses built-in stages.
 
 Competitive rooms start with one random center pickup and keep the next
 drops there. A star increases fire rate and gives a three-second shield
@@ -91,7 +107,8 @@ that stays active while firing. Another star refreshes it, and a star at
 maximum level gives temporary rapid fire. Armor absorbs one hit, and
 Rapid boosts firing speed temporarily. Existing solo saves with the
 earlier defense rules resume with those rules, including their star
-shield and other original pickup effects.
+shield and other original pickup effects. Earlier single-stage saves
+finish on their saved stage.
 
 In **Settings**, adjust sound effects or enter fullscreen in a supported
 standalone browser. In the Player Shell, its sound mute takes precedence
@@ -110,8 +127,8 @@ Local co-op and room games do not use the solo slot.
 
 Build with `npm run build` and serve `dist/` over HTTP for a standalone
 preview. After the page loads, Solo, Continue solo, and shared-keyboard
-co-op work offline. Room modes need either the local room server or a
-matching hosted game and Player Shell.
+co-op work offline. Online play requires the local room server or a
+compatible RandSeed full-stack release and Player Shell.
 
 ## Hosted control metadata
 
@@ -127,7 +144,14 @@ reads the saved game profile. A game build alone does not update that profile.
 npm run lint
 npm test
 npm run build
+npm run server:build
 npx playwright install chromium
+python3 -B -m unittest discover -s tests -p '*_test.py'
+node scripts/campaignWin.mjs
+node scripts/campaignUi.mjs
+node scripts/openDomain.mjs
+node scripts/openHost.mjs
+node scripts/openPlay.mjs
 node scripts/viewport.mjs
 node scripts/room.mjs
 node scripts/allocation.mjs
@@ -145,14 +169,9 @@ The browser carrier checks in the app, survival, and static scripts reuse
 the route compiled by `npm test`. The static check also uses `npm run build`.
 The platform and app tests require `RANDSEED_GAMECREATOR_SOURCE` to exercise
 the pinned runtime in a local Player Shell harness.
-The local server runs one room per mode and keeps sessions in memory.
-It reclaims idle waiting reservations after 30 seconds and vacated
-active matches after two minutes.
-
-Hosted builds select one room mode. Set `VITE_IRONWOOD_MODE` when building
-the browser app and set `IRONWOOD_MODE` to the same value for the game
-server. Both default to `coop`. The other values are `coop4`, `duel`,
-and `teams`. Hosted validation requires a matching RandSeed Preview
-deployment and separate accounts.
+The campaign replay verifies all 35 stages from a single new Solo run
+with ordinary inputs. Open Room tests cover the domain, the local SDK host,
+and five independent Chromium profiles. Their screenshots are in
+`.local/campaign/`.
 
 See the [multiplayer roadmap](docs/roadmap.md) for project status.
