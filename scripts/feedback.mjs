@@ -25,6 +25,7 @@ export async function colorCenter(page, color, region = {}) {
 }
 
 export async function checkShortTap(page) {
+  await expect.poll(() => colorCenter(page, AMBER)).not.toBeNull();
   const before = await colorCenter(page, AMBER);
   assert.ok(before);
   await page.keyboard.press("KeyW");
@@ -59,6 +60,7 @@ export async function checkTouchInput(page) {
   const up = page.getByRole("button", { name: "Move up" });
   const left = page.getByRole("button", { name: "Move left" });
   const fire = page.getByRole("button", { name: "Fire", exact: true });
+  await expect.poll(() => colorCenter(page, AMBER)).not.toBeNull();
   const start = await colorCenter(page, AMBER);
   assert.ok(start);
   const client = await page.context().newCDPSession(page);

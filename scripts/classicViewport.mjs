@@ -165,7 +165,7 @@ async function assertTouchTarget(button) {
 }
 
 export async function checkClassicRoom(page, checkLayout) {
-  await page.getByRole("button", { name: "4-player co-op" }).tap();
+  await page.locator("#coop4").tap();
   await page.evaluate(() => window.connectTestRoom());
   await page.evaluate(classic => window.publishTestRoom({
     classic, remaining: 22, pickups: [{ kind: "life", x: 208, y: 176, ttl: 120 }],

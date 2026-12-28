@@ -144,9 +144,13 @@ async function loadPickupFixture(page, origin, kind, legacy) {
     localStorage.setItem(slot, JSON.stringify(checkpoint.input));
   }, { kind, legacy, slot: soloSlot });
   await page.reload();
-  await expect(page.locator("#arena canvas")).toBeVisible();
+  const canvas = page.locator("#arena canvas");
+  const resume = page.locator("#continue-solo");
+  await expect(resume).toBeVisible();
+  await expect(canvas).toHaveAttribute("role", "img");
   await pauseBattle(page);
-  await page.locator("#continue-solo").click();
+  await resume.click();
+  await expect(canvas).toBeVisible();
   await hold(page, ["KeyW"], () => advanceBattle(page, 8));
 }
 

@@ -14,7 +14,8 @@ export async function openPlayer(browser, origin, mode, index, viewport = [deskt
   page.on("pageerror", error => client.errors.push(error.message));
   observeRoom(client, origin);
   await page.goto(origin);
-  await expect(page.locator("#arena canvas")).toBeVisible();
+  await expect(page.locator("#lobby")).toBeVisible();
+  await expect(page.locator("#game-station")).toBeHidden();
   return client;
 }
 
@@ -50,6 +51,7 @@ export function tank(client, seat) {
 export async function selectMode(client) {
   await client.page.locator(client.mode === "coop" ? "#room" : "#" + client.mode).click();
   await expect(client.page.locator("main")).toHaveAttribute("data-room-mode", client.mode);
+  await expect(client.page.locator("#arena canvas")).toBeVisible();
 }
 
 export async function checkWaiting(client) {

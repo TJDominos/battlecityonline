@@ -48,15 +48,17 @@ async function moveUp(page, key, color) {
 }
 
 async function checkDesktop(page) {
-  await checkLayout(page, desktop);
-  for (const id of ["coop4", "duel", "teams"]) await expect(page.locator("#" + id)).toBeHidden();
+  for (const id of ["room", "coop4", "duel", "teams"]) await expect(page.locator("#" + id)).toBeHidden();
   await page.screenshot({ path: ".local/ironwood-desktop.png" });
+  await page.keyboard.press("Tab");
+  await expect(page.locator("#show-rules")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.locator("#settings summary")).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.locator("#solo")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.locator("main")).toHaveAttribute("data-mode", "solo");
+  await checkLayout(page, desktop);
   await expect(page.locator("#p1-lives")).toHaveText("3/3");
   await expect(page.locator("#p1-lives-label")).toHaveText("Lives");
   await expect(page.locator("#loadout")).toContainText("Amber Lv 1");
@@ -80,14 +82,11 @@ async function checkDesktop(page) {
   await page.screenshot({ path: ".local/ironwood-coop.png" });
   await page.locator("#menu").click();
   await expect(page.locator("#solo")).toBeFocused();
-  await page.locator("#room").click();
-  await expect(page.getByRole("status")).toHaveAttribute("data-connection", "error");
-  await page.locator("#menu").click();
-  await expect(page.locator("#room")).toBeVisible();
+  await expect(page.locator("#lobby")).toBeVisible();
+  await expect(page.locator("#game-station")).toBeHidden();
 }
 
 async function checkMobile(page, viewport) {
-  await checkLayout(page, viewport);
   await page.locator("#solo").tap();
   await expect(page.getByRole("button", { name: "Move up" })).toBeVisible();
   await checkLayout(page, viewport);
@@ -135,7 +134,9 @@ async function checkPage(browser, origin, viewport, hasTouch, verify) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(origin);
-    await expect.poll(() => tankPosition(page, AMBER)).not.toBeNull();
+    await expect(page.locator("#lobby")).toBeVisible();
+    await expect(page.locator("#arena canvas")).toHaveAttribute("role", "img");
+    await expect(page.locator("#game-station")).toBeHidden();
     await verify(page);
     assert.deepEqual(errors, [], "Browser reported no JavaScript errors");
   } finally {
@@ -182,18 +183,17 @@ function joinFixture(onState, onStatus, mode) {
   };
 }
 async function checkRoomMenu(page) {
-  await checkLayout(page, mobile);
-  await checkDefenseRoom(page, "Room co-op", "Waiting for a teammate…", "p2", "Cyan", 6);
-  await checkDefenseRoom(page, "4-player co-op", "Waiting for 4 players…", "p4", "Violet", 12);
-  await page.getByRole("button", { name: "1v1" }).tap();
-  await expect(page.getByRole("status")).toHaveText("Waiting for an opponent…");
+  await checkDefenseRoom(page, "#room", "Waiting for a teammate…", "p2", "Cyan", 6);
+  await checkDefenseRoom(page, "#coop4", "Waiting for 4 players…", "p4", "Violet", 12);
+  await page.locator("#duel").tap();
+  await expect(page.locator("#room-status")).toHaveText("Waiting for an opponent…");
   await page.evaluate(() => window.connectTestRoom());
   await expect(page.locator("#respawn-rule")).toHaveText("Unlimited respawns");
   await page.locator("#menu").tap();
-  await page.getByRole("button", { name: "2v2" }).tap();
+  await page.locator("#teams").tap();
   await expect(page.locator("main")).toHaveAttribute("data-room-mode", "teams");
   await page.evaluate(() => window.connectTestRoom());
-  await expect(page.getByRole("status")).toContainText("Cyan 2");
+  await expect(page.locator("#room-status")).toContainText("Cyan 2");
   await expect(page.locator("#cyan-base-label")).toHaveText("Your base · Cyan");
   await expect(page.locator("#respawn-rule")).toBeVisible();
   for (const id of ["p1-card", "p2-card", "team-lives-card"]) await expect(page.locator("#" + id)).toBeHidden();
@@ -213,12 +213,12 @@ async function checkRoomMenu(page) {
     await expect(page.locator("#mission-title")).toBeInViewport();
   }
 }
-async function checkDefenseRoom(page, name, waiting, seat, color, total) {
-  await page.getByRole("button", { name, exact: true }).tap();
-  await expect(page.getByRole("status")).toHaveText(waiting);
+async function checkDefenseRoom(page, selector, waiting, seat, color, total) {
+  await page.locator(selector).tap();
+  await expect(page.locator("#room-status")).toHaveText(waiting);
   await page.evaluate(() => window.connectTestRoom());
   await expect(page.locator("main")).toHaveAttribute("data-seat", seat);
-  await expect(page.getByRole("status")).toHaveText("Room connected. You are " + color + ".");
+  await expect(page.locator("#room-status")).toHaveText("Room connected. You are " + color + ".");
   await expect(page.locator("#p1-card")).toHaveAttribute("data-color", color.toLowerCase());
   await expect(page.locator("#p1-lives-label")).toHaveText("Your lives");
   await expect(page.locator("#p1-lives")).toHaveText("3/3");
@@ -266,7 +266,12 @@ async function checkRespawnInput(page) {
 function viewportFixture(source, id) {
   if (id.endsWith("/src/room.ts")) {
     return source.replace("export function joinRoom(", "function joinRealRoom(")
-      + "\nexport " + joinFixture.toString().replace("joinFixture", "joinRoom");
+      + "\n" + joinFixture.toString() + `
+        export function joinRoom(...args) {
+          return new URLSearchParams(location.search).has("room-unavailable")
+            ? joinRealRoom(...args) : joinFixture(...args);
+        }
+      `;
   }
   if (!id.endsWith("/src/simulation.ts")) return;
   // Fixed snapshots exercise rendering through the actual local game loop.
@@ -278,6 +283,14 @@ function viewportFixture(source, id) {
       } : realStep(state, inputs);
     }
   `;
+}
+
+async function checkUnavailableRoom(page) {
+  await page.locator("#room").click();
+  await expect(page.locator("#room-status")).toHaveAttribute("data-connection", "error");
+  await page.locator("#menu").click();
+  await expect(page.locator("#lobby")).toBeVisible();
+  await expect(page.locator("#room")).toBeVisible();
 }
 
 async function fixturePreview(browser) {
@@ -294,6 +307,7 @@ async function fixturePreview(browser) {
   await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve));
   try {
     const origin = "http://127.0.0.1:" + server.address().port;
+    await checkPage(browser, origin + "/?room-unavailable", desktop, false, checkUnavailableRoom);
     await checkPage(browser, origin, mobile, true, checkRoomMenu);
     await checkPage(browser, origin, desktop, false, checkSoloFeedback);
     await checkPage(browser, origin, laptop, false, page => checkClassicSolo(page, () => checkLayout(page, laptop)));
@@ -324,7 +338,6 @@ try {
     const origin = "http://127.0.0.1:" + server.httpServer.address().port;
     await checkPage(browser, origin, desktop, false, checkDesktop);
     await checkPage(browser, origin, laptop, false, async page => {
-      await checkLayout(page, laptop);
       await page.locator("#coop").click();
       await checkLayout(page, laptop);
     });

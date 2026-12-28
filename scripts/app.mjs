@@ -20,8 +20,11 @@ async function reachUpgrade(page, scope) {
 }
 
 async function checkContinued(page, scope) {
+  await expect(scope.locator("#lobby")).toBeVisible();
+  await expect(scope.locator("#game-station")).toBeHidden();
   await scope.locator("#continue-solo").click();
   await expect(scope.locator("main")).toHaveAttribute("data-mode", "solo");
+  await expect(scope.locator("#arena canvas")).toBeVisible();
   await expect(scope.locator("#loadout")).toContainText("Amber Lv 2");
   await page.keyboard.press("Space");
   await expect.poll(() => waveforms(scope)).toContain("square");
@@ -48,6 +51,7 @@ async function verifyLocalSave(page, harness) {
   await expect(page.locator("#continue-solo")).toBeVisible();
   await expect.poll(async () => (await savedSolo(page)).data.state.tick).toBeGreaterThan(before.data.state.tick);
   await page.locator("#coop").click();
+  await expect(page.locator("main")).toHaveAttribute("data-mode", "coop");
   const saved = await savedSolo(page);
   await page.locator("#menu").click();
   assert.deepEqual(await savedSolo(page), saved);
@@ -144,7 +148,8 @@ async function verifyUnavailable(page, harness) {
 function observeRoomTraffic(page, traffic) {
   page.on("request", request => {
     const { pathname } = new URL(request.url());
-    if (pathname.endsWith("/api/match")) traffic.push(pathname);
+    if (pathname.endsWith("/__local/session") || pathname.endsWith("/api/match")
+      || pathname.includes("/api/room/")) traffic.push(pathname);
   });
   page.on("websocket", socket => {
     const { pathname } = new URL(socket.url());

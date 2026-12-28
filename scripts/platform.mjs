@@ -143,9 +143,11 @@ async function verifyAppFrame(page, harness) {
   const frame = await openHosted(page, { ...harness, game: harness.app }, { storage: true });
   await expect(frame.locator('meta[name="randseed-game-id"]')).toHaveAttribute("content", "ironwood-platform-fixture");
   await expect(frame.locator('meta[name="randseed-host-origin"]')).toHaveAttribute("content", harness.shell.origin);
-  await expect(frame.locator("#arena canvas")).toBeVisible({ timeout: 10_000 });
-  await frame.getByRole("button", { name: "Solo", exact: true }).click();
+  await expect(frame.locator("#lobby")).toBeVisible({ timeout: 10_000 });
+  await expect(frame.locator("#game-station")).toBeHidden();
+  await frame.locator("#solo").click();
   await expect(frame.locator("main")).toHaveAttribute("data-mode", "solo");
+  await expect(frame.locator("#arena canvas")).toBeVisible({ timeout: 10_000 });
 }
 
 async function verifyStandalone(page, harness) {

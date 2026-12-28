@@ -77,13 +77,16 @@ export async function advanceBattle(scope, ticks) {
 
 export async function startClassicSolo(page, scope = page) {
   const solo = scope.locator("#solo");
-  await expect(scope.locator("#arena canvas")).toHaveAttribute("role", "img");
+  const canvas = scope.locator("#arena canvas");
+  await expect(scope.locator("#lobby")).toBeVisible();
+  await expect(canvas).toHaveAttribute("role", "img");
   await page.bringToFront();
   // The iframe's initial focus resets Phaser's delta history.
   await solo.focus();
   await expect(solo).toBeFocused();
   await pauseBattle(scope);
   await solo.click();
+  await expect(canvas).toBeVisible();
   await expect(scope.locator("#arena")).toBeFocused();
   await expect(scope.locator("#p1-lives")).toHaveText("3/3");
   await expect(scope.locator("#enemies")).toHaveText("20");
