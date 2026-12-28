@@ -34,12 +34,12 @@ function aimAndMove(state, tank, choice) {
   return metalInLane(state, tank, dir, 28) ? ["up", "right", "down", "left", null][choice % 5] : dir;
 }
 
-export function playThrough(mode, seed) {
+export function playThrough(mode, seed, initial = createState(mode)) {
   const nextRoute = () => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed;
   };
-  let state = createState(mode);
+  let state = initial;
   let remainingRoute = 0;
   let choices = [0, 0];
   for (let tick = 0; tick < HZ * 90 && state.phase === "playing"; tick++) {
@@ -51,4 +51,32 @@ export function playThrough(mode, seed) {
     state = step(state, Object.fromEntries(inputs));
   }
   return state;
+}
+
+const SOLO_VICTORY_ROUTE = [
+  "LLLLLUUUUUR.UUURUUUUUUURRRRRRURLLULLLRRR",
+  "RRRRRDURLLDDDD.UULLLLLLLURRRRRDRRDDDDDU.",
+  ".U.LULLLDULLDU.LU.DRDDUU..RR.U.RULLLLLLR",
+  "URRRRRURRR.LDDDD.DUUULLLLLLLUDUURRDRRRD.",
+  "RDDLD...U",
+].join("");
+
+export const FIRST_CARRIER_ROUTE = "....LLLUUURUUUULU.RUUURRUUURUUUDUR.L.L";
+const REPLAY_DIRECTIONS = { ".": null, U: "up", D: "down", L: "left", R: "right" };
+const ROUTE_TICKS = 8;
+
+export function* soloFrames(seed, route = SOLO_VICTORY_ROUTE) {
+  let state = createState("solo", seed);
+  for (const key of route) {
+    const dir = REPLAY_DIRECTIONS[key];
+    for (let frame = 0; frame < ROUTE_TICKS; frame++) {
+      const [tank] = state.players;
+      const aimedDown = (dir ?? tank.dir) === "down";
+      const aimAwayFromDepot = !aimedDown || tank.x < 159 || tank.x > 255 || tank.y > 390;
+      const fire = route === FIRST_CARRIER_ROUTE || aimAwayFromDepot;
+      state = step(state, { p1: { seq: state.tick, dir, fire, fireSeq: Number(fire) } });
+      yield state;
+      if (state.phase !== "playing") return;
+    }
+  }
 }

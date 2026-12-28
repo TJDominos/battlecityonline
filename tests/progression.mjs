@@ -4,7 +4,7 @@ import { center } from "../.local/tests/arena.js";
 import { HZ, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, STAR_SHIELD_TICKS } from "../.local/tests/model.js";
 import { ROOM_MODES } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
-import { intent, shotAt, wait } from "./fixtures.js";
+import { intent, legacyDefense, shotAt, wait } from "./fixtures.js";
 
 const modes = ["solo", ...ROOM_MODES];
 
@@ -57,7 +57,7 @@ test("all modes replay the same inputs deterministically from a serialized state
     const roundTripped = JSON.parse(JSON.stringify(initial));
     const next = replay(initial);
     assert.ok(next.tick >= 201);
-    assert.notEqual(next.seed, 23);
+    if (!initial.classic) assert.notEqual(next.seed, 23);
     assert.deepEqual(replay(roundTripped), next);
     assert.deepEqual(initial, createState(mode, 23));
   }
@@ -153,8 +153,8 @@ test("the star lasts exactly 60 ticks and firing drops only PvP spawn protection
   assert.deepEqual([respawned.players[0].starShieldTicks, respawned.players[0].shieldTicks], [0, HZ]);
 });
 
-test("co-op collects before combat, consumes armor once, penalties stop at level one", () => {
-  const state = createState("coop");
+test("legacy co-op collects before combat, consumes armor once, penalties stop at level one", () => {
+  const state = legacyDefense("coop");
   state.tick = 2;
   const [tank] = state.players;
   state.pickups = [pickupFor(tank, "armor")];

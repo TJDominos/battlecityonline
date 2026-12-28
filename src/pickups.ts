@@ -1,11 +1,13 @@
 import { DELTA, DIRECTIONS, PLAYER_COLUMNS, canSpawn, cellAt, center, makeTank, passable } from "./arena.js";
-import { COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
+import { CLASSIC_KINDS, COLS, MAX_PICKUP_TICKS, MAX_RAPID_TICKS, MAX_TANK_LEVEL, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS, TILE } from "./model.js";
 import type { Pickup, PickupKind, State, Tank } from "./model.js";
+import { applyClassicPickup, isClassicKind, isShovelCell } from "./classicItems.js";
 import { isVersus } from "./modes.js";
 
 export const PICKUP_REACH = 14;
 
-const WAVE_TICKS = 200;
+export const PICKUP_LIFETIME = 200;
+const WAVE_TICKS = PICKUP_LIFETIME;
 const INTRO_ROW = 10;
 const DEFENSE_WAVE_SIZE = 2;
 const BASE_COOLDOWN = 9;
@@ -35,7 +37,7 @@ function available(state: State, { column, row }: Cell): boolean {
 }
 
 function addPickup(state: State, { column, row }: Cell, kind: PickupKind): void {
-  state.pickups.push({ x: center(column), y: center(row), kind, ttl: WAVE_TICKS });
+  state.pickups.push({ x: center(column), y: center(row), kind, ttl: PICKUP_LIFETIME });
 }
 
 function reachableCells(state: State): Cell[] {
@@ -58,6 +60,15 @@ function reachableCells(state: State): Cell[] {
     }
   }
   return queue;
+}
+
+export function dropClassicPickup(state: State): void {
+  const cells = reachableCells(state).filter(cell => !isShovelCell(cell.column, cell.row) && available(state, cell));
+  if (cells.length === 0) return;
+  const cell = cells[randomIndex(state, cells.length)];
+  const kind = CLASSIC_KINDS[randomIndex(state, CLASSIC_KINDS.length)];
+  state.pickups = [];
+  addPickup(state, cell, kind);
 }
 
 function deployDefenseWave(state: State): void {
@@ -88,13 +99,15 @@ function deployWave(state: State): void {
   if (state.pickups.length === 0 && available(state, middle)) addPickup(state, middle, randomKind(state));
 }
 
-export function playerCooldown(tank: Tank): number {
+export function playerCooldown(tank: Tank, classic = false): number {
+  if (classic) return BASE_COOLDOWN;
   if ((tank.rapidTicks ?? 0) > 0) return RAPID_COOLDOWN;
   return BASE_COOLDOWN - ((tank.level ?? 1) - 1) * LEVEL_COOLDOWN_REDUCTION;
 }
 
-export function loseProgress(tank: Tank): void {
-  tank.level = Math.max(1, (tank.level ?? 1) - 1);
+export function loseProgress(tank: Tank, classic = false): void {
+  tank.level = classic ? 1 : Math.max(1, (tank.level ?? 1) - 1);
+  if (tank.helmetTicks !== undefined) tank.helmetTicks = 0;
   tank.armor = false;
   tank.rapidTicks = 0;
   if (tank.starShieldTicks !== undefined) tank.starShieldTicks = 0;
@@ -114,15 +127,19 @@ function applyPickup(tank: Tank, kind: PickupKind): void {
   else if (kind === "star" && (tank.level ?? 1) < MAX_TANK_LEVEL) tank.level = (tank.level ?? 1) + 1;
   else tank.rapidTicks = MAX_RAPID_TICKS;
   tank.cooldown = Math.min(tank.cooldown, playerCooldown(tank));
+  markPickup(tank, kind);
+}
+
+function markPickup(tank: Tank, kind: PickupKind): void {
   tank.pickupTicks = MAX_PICKUP_TICKS;
   tank.pickupKind = kind;
 }
 
-function collector(players: readonly Tank[], pickup: Pickup): Tank | undefined {
+function collector(players: readonly Tank[], pickup: Pickup, classic = false): Tank | undefined {
   let nearest: Tank | undefined;
   let shortest = PICKUP_REACH ** 2;
   for (const tank of players) {
-    if (tank.lives === 0 || !canBenefit(tank, pickup.kind)) continue;
+    if (tank.lives === 0 || (!classic && !canBenefit(tank, pickup.kind))) continue;
     const distance = (tank.x - pickup.x) ** 2 + (tank.y - pickup.y) ** 2;
     if (distance < shortest) {
       shortest = distance;
@@ -132,6 +149,17 @@ function collector(players: readonly Tank[], pickup: Pickup): Tank | undefined {
     }
   }
   return nearest;
+}
+
+export function collectClassicPickup(state: State): PickupKind | undefined {
+  const [pickup] = state.pickups;
+  if (!pickup || !isClassicKind(pickup.kind)) return;
+  const tank = collector(state.players, pickup, true);
+  if (!tank) return;
+  applyClassicPickup(state, tank, pickup.kind);
+  markPickup(tank, pickup.kind);
+  state.pickups = [];
+  return pickup.kind;
 }
 
 export function advancePickups(state: State): void {

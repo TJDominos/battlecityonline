@@ -4,6 +4,7 @@ import {
   DELTA, DIRECTIONS, ENEMY_COLUMNS, TANK_RADIUS, cellAt, center, makeTank, moveTank, passable, touchesTank,
 } from "./arena.js";
 import { fire } from "./combat.js";
+import { deployClassicEnemy } from "./classic.js";
 
 type Cell = readonly [column: number, row: number];
 
@@ -126,6 +127,10 @@ export function advanceEnemies(state: State): void {
   const capacity = state.mode === "coop4" ? 4 : 3;
   const interval = state.mode === "coop4" ? 50 : WAVE_INTERVAL;
   if (state.remaining <= 0 || state.enemies.length >= capacity || state.tick % interval !== 0) return;
+  deployReinforcement(state);
+}
+
+function deployReinforcement(state: State): void {
   const offset = state.remaining % ENEMY_COLUMNS.length;
   for (let index = 0; index < ENEMY_COLUMNS.length; index++) {
     const column = ENEMY_COLUMNS[(index + offset) % ENEMY_COLUMNS.length];
@@ -133,8 +138,11 @@ export function advanceEnemies(state: State): void {
     const y = center(0);
     if (state.enemies.some(tank => touchesTank(x, y, tank, TILE))) continue;
     if (state.players.some(tank => touchesTank(x, y, tank, TILE))) continue;
-    state.enemies.push(makeTank(`e${state.remaining + 10}`, x, y, "down", 1, 20));
-    state.remaining--;
+    if (state.classic) deployClassicEnemy(state, column);
+    else {
+      state.enemies.push(makeTank(`e${state.remaining + 10}`, x, y, "down", 1, 20));
+      state.remaining--;
+    }
     return;
   }
 }

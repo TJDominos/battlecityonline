@@ -2,10 +2,12 @@ import { ROWS } from "./model.js";
 import type { Input, Mode, State, Tank } from "./model.js";
 import { ENEMY_COLUMNS, MAP, PLAYER_COLUMNS, TANK_RADIUS, center, makeTank, moveTank, touchesTank } from "./arena.js";
 import { advanceEnemies } from "./ai.js";
+import { defenseCount, deployClassicEnemy } from "./classic.js";
+import { advanceClassicTimers } from "./classicItems.js";
 import { advanceCombat, fire } from "./combat.js";
 import { STARTING_LIVES, defenseLoss } from "./defense.js";
 import { isVersus, seatsFor } from "./modes.js";
-import { PICKUP_REACH, advancePickups, playerCooldown } from "./pickups.js";
+import { PICKUP_REACH, advancePickups, collectClassicPickup, playerCooldown } from "./pickups.js";
 import { VERSUS_MAP, createVersusPlayers, resolveVersus, respawnReadyPlayers } from "./versus.js";
 
 const PLAYER_SPEED = 3;
@@ -40,8 +42,9 @@ export function createState(mode: Mode, seed = 1): State {
   };
   if (versus) return { ...state, enemyBaseAlive: true, winner: null };
   const columns = mode === "solo" ? [ENEMY_COLUMNS[0], ENEMY_COLUMNS[2]] : ENEMY_COLUMNS;
-  state.enemies = columns.map((column, index) => makeTank(`e${index + 1}`, center(column), center(0), "down", 1, 20));
-  state.remaining = mode === "coop4" ? 21 : mode === "coop" ? 13 : 9;
+  state.classic = { spawned: 0, freezeTicks: 0, shovelTicks: 0 };
+  state.remaining = defenseCount(mode);
+  for (const column of columns) deployClassicEnemy(state, column);
   return state;
 }
 
@@ -87,23 +90,40 @@ function advancePlayers(state: State, inputs: Readonly<Record<string, Input>>): 
   movePlayers(state, actions);
   for (const { player, input } of actions) {
     const newTap = input.fireSeq > player.lastFireSeq;
-    if ((input.fire || newTap) && fire(state, player, playerCooldown(player)) && newTap) {
+    if ((input.fire || newTap) && fire(state, player, playerCooldown(player, state.classic !== undefined)) && newTap) {
       player.lastFireSeq = input.fireSeq;
     }
   }
 }
 
+function tickDown(value: number): number {
+  return Math.max(0, value - 1);
+}
+
 function nextTank(tank: Tank): Tank {
-  const next = { ...tank, cooldown: Math.max(0, tank.cooldown - 1) };
+  const next = { ...tank, cooldown: tickDown(tank.cooldown) };
   if (tank.respawnTicks !== undefined) next.respawnTicks = Math.max(0, tank.respawnTicks - 1);
   if (tank.shieldTicks !== undefined) next.shieldTicks = Math.max(0, tank.shieldTicks - 1);
   if (tank.starShieldTicks !== undefined) next.starShieldTicks = Math.max(0, tank.starShieldTicks - 1);
   if (tank.rapidTicks !== undefined) next.rapidTicks = Math.max(0, tank.rapidTicks - 1);
+  if (tank.helmetTicks !== undefined) next.helmetTicks = Math.max(0, tank.helmetTicks - 1);
   if (tank.pickupTicks !== undefined) {
     next.pickupTicks = Math.max(0, tank.pickupTicks - 1);
     if (next.pickupTicks === 0) delete next.pickupKind;
   }
   return next;
+}
+
+function advanceDefense(state: State): void {
+  if (!state.classic) {
+    advanceEnemies(state);
+    advancePickups(state);
+    return;
+  }
+  const collected = collectClassicPickup(state);
+  if (collected === "grenade" || state.classic.freezeTicks > 0) return;
+  for (const enemy of state.enemies) enemy.cooldown = tickDown(enemy.cooldown);
+  advanceEnemies(state);
 }
 
 export function step(state: State, inputs: Readonly<Record<string, Input>>): State {
@@ -113,15 +133,19 @@ export function step(state: State, inputs: Readonly<Record<string, Input>>): Sta
     tick: state.tick + 1,
     tiles: [...state.tiles],
     players: state.players.map(nextTank),
-    enemies: state.enemies.map(nextTank),
+    enemies: state.enemies.map(tank => state.classic ? { ...tank } : nextTank(tank)),
     bullets: state.bullets.map(bullet => ({ ...bullet })),
     effects: state.effects.filter(effect => effect.ttl > 1).map(effect => ({ ...effect, ttl: effect.ttl - 1 })),
     pickups: state.pickups.filter(pickup => pickup.ttl > 1).map(pickup => ({ ...pickup, ttl: pickup.ttl - 1 })),
   };
+  if (state.classic) {
+    next.classic = { ...state.classic };
+    advanceClassicTimers(next);
+  }
   advancePlayers(next, inputs);
   const versus = isVersus(next.mode);
-  if (!versus) advanceEnemies(next);
-  advancePickups(next);
+  if (versus) advancePickups(next);
+  else advanceDefense(next);
   advanceCombat(next);
   if (versus) {
     resolveVersus(next);

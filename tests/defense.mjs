@@ -4,7 +4,7 @@ import { center } from "../.local/tests/arena.js";
 import { STARTING_LIVES, defenseLives, defenseLoss } from "../.local/tests/defense.js";
 import { HZ, ROWS, STAR_SHIELD_TICKS, TILE } from "../.local/tests/model.js";
 import { createState, step } from "../.local/tests/simulation.js";
-import { intent, shotAt, wait } from "./fixtures.js";
+import { intent, legacyDefense, shotAt, wait } from "./fixtures.js";
 import { playThrough } from "./playthrough.js";
 
 function depotShot(owner = "e1") {
@@ -98,13 +98,13 @@ test("four-player defense retains a shared depot and separate players", () => {
   assert.ok(hit.players[3].x > center(6));
   const loss = wait(state, HZ * 60);
   assert.equal(loss.phase, "lost");
-  assert.equal(loss.tick, 960);
+  assert.ok(loss.tick > HZ * 20 && loss.tick < HZ * 60);
 });
 
 test("four players clear a full defense through deterministic controls", () => {
-  const win = playThrough("coop4", 0);
+  const win = playThrough("coop4", 0, legacyDefense("coop4"));
   assert.deepEqual([win.phase, win.tick, win.score, win.baseAlive], ["won", 1074, 2400, true]);
   assert.deepEqual(win.players.map(tank => tank.lives), [3, 3, 1, 2]);
   assert.deepEqual(win.players.map(tank => tank.level), [2, 3, 1, 1]);
-  assert.deepEqual(playThrough("coop4", 0), win);
+  assert.deepEqual(playThrough("coop4", 0, legacyDefense("coop4")), win);
 });

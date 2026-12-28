@@ -1,9 +1,10 @@
 import { COLS, ROWS, TILE } from "./model.js";
 import type { Bullet, State, Tank } from "./model.js";
-import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn } from "./arena.js";
-import { BASE_PROJECTILE_SPEED, canFireClassic, projectileSpeed, usesClassicProjectiles } from "./classic.js";
+import { DELTA, TANK_RADIUS, cellAt, touchesTank, tryRespawn, writeCell } from "./arena.js";
+import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, canFireClassic, projectileSpeed, usesClassicProjectiles } from "./classic.js";
 import { isVersus, teamFor } from "./modes.js";
-import { loseProgress } from "./pickups.js";
+import { defeatEnemy } from "./defense.js";
+import { dropClassicPickup, loseProgress } from "./pickups.js";
 import { queueRespawn } from "./versus.js";
 
 function enemyOwner(owner: string): boolean {
@@ -31,8 +32,7 @@ function explode(state: State, x: number, y: number, ttl: number): void {
 function destroyTile(state: State, bullet: Bullet): void {
   const column = Math.floor(bullet.x / TILE);
   const row = Math.floor(bullet.y / TILE);
-  const line = state.tiles[row];
-  state.tiles[row] = line.slice(0, column) + "." + line.slice(column + 1);
+  writeCell(state.tiles, column, row, ".");
 }
 
 function hitTerrain(state: State, bullet: Bullet): boolean {
@@ -46,12 +46,16 @@ function hitTerrain(state: State, bullet: Bullet): boolean {
     hitBase(state, bullet, tile);
     return true;
   }
-  if (tile === "X") {
-    if (bullet.x >= 0 && bullet.y >= 0 && bullet.x < COLS * TILE
-      && bullet.y < ROWS * TILE) explode(state, bullet.x, bullet.y, 5);
-    return true;
-  }
+  if (tile === "X") return hitSteel(state, bullet);
   return false;
+}
+
+function hitSteel(state: State, bullet: Bullet): boolean {
+  if (bullet.x < 0 || bullet.y < 0 || bullet.x >= COLS * TILE || bullet.y >= ROWS * TILE) return true;
+  const breaksSteel = bullet.level === CLASSIC_LEVELS && usesClassicProjectiles(state, bullet.owner);
+  if (breaksSteel) destroyTile(state, bullet);
+  explode(state, bullet.x, bullet.y, breaksSteel ? 9 : 5);
+  return true;
 }
 
 function hitBase(state: State, bullet: Bullet, tile: "B" | "C"): void {
@@ -64,9 +68,10 @@ function hitBase(state: State, bullet: Bullet, tile: "B" | "C"): void {
 }
 
 function absorbPlayerHit(state: State, tank: Tank, bullet: Bullet): boolean {
-  const shielded = (tank.shieldTicks ?? 0) > 0 || (tank.starShieldTicks ?? 0) > 0;
+  const shielded = state.classic ? (tank.helmetTicks ?? 0) > 0
+    : (tank.shieldTicks ?? 0) > 0 || (tank.starShieldTicks ?? 0) > 0;
   if (!shielded) {
-    if (!tank.armor) return false;
+    if (state.classic || !tank.armor) return false;
     tank.armor = false;
   }
   explode(state, bullet.x, bullet.y, 5);
@@ -93,12 +98,16 @@ function hitTank(state: State, bullet: Bullet): boolean {
   const target = targets.find(tank => touchesTank(bullet.x, bullet.y, tank, TANK_RADIUS + 1));
   if (target === undefined) return false;
   if (hostile && absorbPlayerHit(state, target, bullet)) return true;
+  if (!hostile && target.lives === 1) {
+    defeatEnemy(state, target);
+    return true;
+  }
   explode(state, target.x, target.y, 13);
   target.lives--;
   if (hostile) {
-    loseProgress(target);
+    loseProgress(target, state.classic !== undefined);
     if (target.lives > 0) tryRespawn(state, target);
-  } else if (target.lives === 0) state.score += 100;
+  }
   return true;
 }
 
@@ -116,5 +125,10 @@ function advanceBullet(state: State, bullet: Bullet): boolean {
 
 export function advanceCombat(state: State): void {
   state.bullets = state.bullets.filter(bullet => advanceBullet(state, bullet));
+  if (state.classic) {
+    for (const enemy of state.enemies) {
+      if (enemy.lives === 0 && enemy.carrier) dropClassicPickup(state);
+    }
+  }
   state.enemies = state.enemies.filter(tank => tank.lives > 0);
 }

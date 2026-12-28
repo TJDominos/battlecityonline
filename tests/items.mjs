@@ -4,7 +4,7 @@ import { center } from "../.local/tests/arena.js";
 import { COLS, PICKUP_KINDS, ROWS, STAR_SHIELD_TICKS } from "../.local/tests/model.js";
 import { teamFor } from "../.local/tests/modes.js";
 import { createState, step } from "../.local/tests/simulation.js";
-import { intent, wait } from "./fixtures.js";
+import { intent, legacyDefense, wait } from "./fixtures.js";
 
 const mid = center(6);
 const centerDrop = { x: mid, y: mid, kind: "star", ttl: 200 };
@@ -19,9 +19,9 @@ function openMiddle(state) {
   return state;
 }
 
-test("defenders can collect their opening stars with ordinary controls", () => {
+test("legacy defenders can collect their opening stars with ordinary controls", () => {
   for (const [mode, columns] of [["solo", [4]], ["coop", [4, 8]], ["coop4", [4, 8, 2, 10]]]) {
-    let state = step(createState(mode), {});
+    let state = step(legacyDefense(mode), {});
     assert.deepEqual(state.pickups, columns.map(column => ({
       x: center(column), y: center(10), kind: "star", ttl: 200,
     })));
@@ -36,7 +36,7 @@ test("defenders can collect their opening stars with ordinary controls", () => {
 });
 
 test("co-op wave limits placement to reachable open tiles clear of tanks and rounds", () => {
-  const state = createState("coop");
+  const state = legacyDefense("coop");
   state.tick = 200;
   state.enemies = [];
   state.tiles = Array(ROWS).fill("X".repeat(COLS));

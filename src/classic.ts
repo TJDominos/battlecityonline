@@ -1,3 +1,4 @@
+import { center, makeTank } from "./arena.js";
 import type { Bullet, Mode, State, Tank } from "./model.js";
 import { isVersus } from "./modes.js";
 
@@ -14,6 +15,16 @@ const SECOND_SHELL_LEVEL = 3;
 
 export function defenseCount(mode: Mode): number {
   return mode === "coop4" ? 24 : 20;
+}
+
+export function deployClassicEnemy(state: State, column: number): void {
+  const classic = state.classic;
+  if (!classic || state.remaining <= 0) return;
+  const number = ++classic.spawned;
+  const enemy = makeTank(`e${number}`, center(column), center(0), "down", 1, 20);
+  if (CARRIER_NUMBERS.some(carrier => carrier === number)) enemy.carrier = true;
+  state.enemies.push(enemy);
+  state.remaining--;
 }
 
 export function usesClassicProjectiles(state: State, owner: string): boolean {

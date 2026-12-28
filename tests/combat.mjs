@@ -3,13 +3,13 @@ import test from "node:test";
 import { HZ, ROWS, COLS, STAR_SHIELD_TICKS, TILE } from "../.local/tests/model.js";
 import { playThrough } from "./playthrough.js";
 import { createState, step } from "../.local/tests/simulation.js";
-import { shotAt } from "./fixtures.js";
+import { legacyDefense, shotAt } from "./fixtures.js";
 
 const center = cell => cell * TILE + TILE / 2;
 const intent = (seq, dir = null, fire = false, fireSeq = 0) => ({ dir, fire, seq, fireSeq });
 
 function clearedArena(mode = "solo") {
-  const state = createState(mode);
+  const state = legacyDefense(mode);
   state.tiles = Array(ROWS).fill(".".repeat(COLS));
   state.tiles[ROWS - 1] = "......B......";
   state.enemies = [];
@@ -164,7 +164,7 @@ test("the same intents yield identical solo and coop replays without mutating th
 });
 
 test("two players clear the untouched arena through ordinary movement and fire inputs", () => {
-  const state = playThrough("coop", 17);
+  const state = playThrough("coop", 17, legacyDefense("coop"));
   assert.equal(state.phase, "won");
   assert.deepEqual([state.tick, state.score], [1157, 1600]);
   assert.deepEqual(state.players.map(tank => tank.lives), [3, 1]);

@@ -1,7 +1,14 @@
-import type { State } from "./model.js";
+import type { State, Tank } from "./model.js";
 import { isVersus } from "./modes.js";
 
 export const STARTING_LIVES = 3;
+export const POINTS_PER_ENEMY = 100;
+
+export function defeatEnemy(state: State, enemy: Tank): void {
+  enemy.lives = 0;
+  state.score += POINTS_PER_ENEMY;
+  state.effects.push({ x: enemy.x, y: enemy.y, ttl: 13 });
+}
 
 export function defenseLives(state: State): number {
   return state.players.reduce((total, player) => total + player.lives, 0);

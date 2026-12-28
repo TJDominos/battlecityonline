@@ -37,6 +37,18 @@ export function cellAt(tiles: readonly string[], x: number, y: number): string {
   return tiles[Math.floor(y / TILE)]?.[Math.floor(x / TILE)] ?? "X";
 }
 
+export function writeCell(tiles: string[], column: number, row: number, tile: string): void {
+  const line = tiles[row];
+  tiles[row] = line.slice(0, column) + tile + line.slice(column + 1);
+}
+
+export function overlapsCell(tank: Tank, column: number, row: number): boolean {
+  const left = column * TILE;
+  const top = row * TILE;
+  return tank.lives > 0 && tank.x + TANK_RADIUS > left && tank.x - TANK_RADIUS < left + TILE
+    && tank.y + TANK_RADIUS > top && tank.y - TANK_RADIUS < top + TILE;
+}
+
 export function passable(tile: string): boolean {
   return tile === "." || tile === "*";
 }
