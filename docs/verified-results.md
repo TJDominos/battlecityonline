@@ -8,18 +8,23 @@ below. Availability on a deployed Preview or public release is unverified.
 
 ## Eligibility and scoring
 
-Only winners of normally completed online 1v1 and 2v2 tables qualify for
-competitive points. Losing and drawing participants earn zero competitive
-points. Co-op, Solo, shared-keyboard play, and editor tests earn zero competitive
-points. Queue exits, manual departures, reconnect timeouts, and unfinished
-tables create no completed result or history entry. A reconnect that preserves
-the table can still lead to a normal completion.
+Each eligible winner of a normally completed online 1v1 or 2v2 table earns
+exactly 10 competitive points in that mode. Losses, draws, co-op and offline
+play earn zero competitive points. Queue exits, manual departures, reconnect
+timeouts, and unfinished tables award zero points and create no completed
+result or history entry. A reconnect that preserves the table can still lead
+to a normal completion.
 
-Proposed scoring uses an integer `W` per eligible winner. For a 1v1 Amber win,
-`p1` earns `W` and `p2` earns zero. For a 2v2 Amber win, `teamFor` maps `p1` and
-`p3` to Amber, so each earns the full `W`. `p2` and `p4` earn zero. Cyan maps to
-the complementary seats. A draw records a draw for everyone. The winning team
-identifies who won that table. Placement comes from accumulated board points.
+Show the Overall, 1v1 and 2v2 standings. Each award counts in its own mode.
+Overall sums the two mode totals using the same effective awards. A player
+with one win in each mode has 10 in 1v1, 10 in 2v2, and 20 Overall.
+
+For a 1v1 Amber win, `p1` earns 10 in 1v1 and `p2` earns zero. For a 2v2 Amber
+win, `teamFor` maps `p1` and `p3` to Amber. Each gains 10 in 2v2 and their own
+Overall total rises by 10. `p2` and `p4` each earn zero. On a Cyan win, the
+Cyan seats receive the same award and the Amber seats earn zero. A draw
+records a draw for everyone. The winning team identifies who won that table.
+Placement comes from accumulated board points.
 
 For online 2P and 4P co-op, record each participant's final
 `coopScores.bySeat[seat]`, the team total including `coopScores.unassigned`, the
@@ -29,9 +34,9 @@ points have personal scores of 300 and 100 and a team total of 500. Keep zero
 contributions as zero. Missing per-seat scores hold score publication pending
 validation. A historical team total cannot establish individual contributions.
 
-The value of `W`, separate or combined boards, season or all-time scopes,
-public aliases and visibility, and guest and mixed-roster treatment require
-product decisions. The proposal starts with host-verified stable accounts.
+Season or all-time scope, identity eligibility, public aliases and visibility,
+and guest and mixed-roster treatment require product decisions. The proposal
+starts with host-verified stable accounts.
 Hold ranked and personal publication for unresolved guest, mixed, missing, or
 duplicate bindings until the applicable policy is verified. A completed match
 can still appear in anonymous public Records once its archive is ready and
@@ -73,10 +78,11 @@ trusted result pipeline.
 Use SDK schema version 1 and publish the versioned manifest `resultDefinition`
 with declared `unitTypes` (one per online mode) and `metrics`. Declare direct
 integer `coopSeatScore` (participant), `coopTeamScore` and `coopUnassignedScore`
-(team) for both co-op unit types with `sum` aggregation. Calculate W/L/D,
-eligible awards and placement in the projection. Version the scoring policy
-so retries, corrections and rebuilds apply the same `W` and board scope. A
-policy change requires approval and a rebuild or a new board.
+(team) for both co-op unit types with `sum` aggregation. Calculate win, loss
+and draw counts, eligible awards and placement in the projection. Keep award
+amounts and standings out of the Result Unit. Version the scoring policy so
+retries, corrections and rebuilds preserve the 10-point award and the Overall
+sum. A policy change requires approval and a rebuild or a new board.
 
 | SDK event field | Value |
 | --- | --- |
@@ -134,15 +140,21 @@ where that path is absent.
 | Effective | Authorized retraction targets the current event for this unit | Preserve the audit chain, remove effective history and awards, and advance the read revision together. |
 
 Deduplicate event IDs per trusted scope and compare content on retry. Uniquely
-index each committed source transition and unit ID pair, each (round,
-participant) history row, and each (board scope, round, winner) award. Apply
-projection changes and the effective-event compare-and-set in one transaction.
-Changed content for the same event ID or an unrelated scope is a conflict.
-Hold a delivery whose predecessor has not arrived for bounded retry and repair.
-A correction whose predecessor is already superseded cannot overwrite a newer
-revision. In the 2v2 example, a replacement to Cyan removes both Amber awards
-and grants `W` to each Cyan winner. Retracting the replacement removes both
-Cyan awards. Rebuild from accepted events to reproduce the same effective rows.
+index each committed source transition and unit ID pair, each (scoped round,
+participant) history row, and each (scoped round, winner) award. Store the mode
+on the award. Derive both mode totals and Overall from those awards at the
+same read revision. Apply projection changes and the effective-event
+compare-and-set in one transaction. Repeating identical delivery leaves every
+total unchanged. Changed content for the same event ID or an unrelated scope
+is a conflict. Hold a delivery whose predecessor has not arrived for bounded
+retry and repair. A correction whose predecessor is already superseded cannot
+overwrite a newer revision.
+
+In the 2v2 example, a replacement to Cyan removes 10 from each Amber player's
+2v2 and Overall totals and adds 10 to each Cyan player's 2v2 and Overall totals.
+Retracting the replacement removes 10 from each Cyan player's 2v2 and Overall
+totals. The 1v1 totals are unchanged throughout. Rebuild from accepted events
+to reproduce the same effective rows.
 
 Retry transient Archive failures from the bounded durable outbox. Verify
 saturation behavior before activation and surface stalled publication as
@@ -172,11 +184,12 @@ opaque board-scoped pseudonym, with minimal board metadata. Exclude account IDs,
 roster IDs, raw room and match IDs, profiles, names, and replay links from public
 rows and cursors. Order by points descending, then by opaque pseudonym ascending
 for display. Equal scores share a placement of one plus the number of rows
-with more points (for example, 1, 2, 2, 4). Players without an effective eligible
-win have no placement. Use opaque cursors bound to game, full environment, board
-scope, and read revision. Use bounded pages (20 by default, 100 maximum). Pin
-pagination and the signed-in player's own rank lookup to that revision, even
-when the player falls beyond the first page.
+with more points (for example, 1, 2, 2, 4). Placement on a board requires an
+effective eligible award that contributes to that board. Use opaque cursors
+bound to game, full environment, board scope, and read revision. Use bounded
+pages (20 by default, 100 maximum). Pin pagination and the signed-in player's
+own rank lookup to that revision, even when the player falls beyond the
+first page.
 If the revision expires, restart from the first page. Reject cross-scope reads
 and writes. Isolate Preview, Sandbox, and public data in server authorization
 and projection storage, and exclude the local harness. A public board remains
@@ -184,8 +197,13 @@ subject to disclosure approval and verified host support.
 
 ## Future hosted acceptance
 
-- Verify both PvP modes award points only to individual winners, including
-  both 2v2 winners, and cover draws, departures, timeouts, and rematches.
+- Verify one win in each mode yields 10 in 1v1, 10 in 2v2, and 20 Overall.
+  For both 2v2 team colors, check each winner gains 10 in 2v2 and 10 Overall
+  and each loser gains zero. Check draws, departures, timeouts, co-op and
+  offline play leave all three totals unchanged.
+- Repeat delivery and verify all totals stay fixed. Verify a rematch can
+  earn its own award. Replace the 2v2 winner and retract the replacement.
+  Check each affected player's 2v2 and Overall deltas and unchanged 1v1 totals.
 - Verify 2P and 4P contribution and stage values, including an unassigned
   score, and keep local co-op out of the hosted projection.
 - In an isolated authorized Preview, exercise same-tick table completions,

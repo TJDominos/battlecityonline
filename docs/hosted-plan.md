@@ -9,6 +9,13 @@ Read [settlement and player history](verified-results.md) alongside
 supplies both paths. A player can see a verified result while its replay is
 still processing. A spectator opens Records without taking a seat.
 
+## Confirmed scoring
+
+Award each eligible winner 10 points for a completed online 1v1 or 2v2.
+Show Overall, 1v1 and 2v2 standings. Overall sums the two mode totals.
+A player's single win changes one mode and Overall by 10 each.
+Store one award per winner for that round.
+
 ## Baseline and ownership
 
 The game baseline is `fa85cf10`. The [pinned SDK sources](../README.md)
@@ -48,6 +55,9 @@ nothing about which versions an actual host has deployed.
   and the unassigned remainder to the team score. Co-op must leave every
   competitive total unchanged. Verify ordering after simultaneous finishes,
   pagination during an update and recovery of a stale cursor.
+- [ ] **C scoring.** Win a duel and a 2v2. Expect 10 in each mode and 20
+  Overall. Both 2v2 winners receive 10 each. Retry delivery without changing
+  totals. Draws, losses, interruptions and co-op each contribute zero.
 - [ ] **D–E.** Compare a normal watch, a paused reconnect and seeks at chunk
   boundaries. Test missing and damaged chunks, an incompatible version,
   out-of-order completion, retry after restart and read access after a release
