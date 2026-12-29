@@ -47,6 +47,8 @@
 - [ ] Connect the public record archive to persistent shared hosting.
 - [ ] Validate hosted accounts and rooms on RandSeed Preview.
 
+See the [Hosted game delivery plan](hosted-plan.md).
+
 The local demo uses one shared room. RandSeed handles edge routing for hosted games.
 
 ## Launch lobby and map selection
