@@ -7,6 +7,7 @@ import type { LobbyInput, LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRo
 import { isRoomMode, isVersus, ROOM_MODES, seatsFor } from "./modes.js";
 import type { RoomMode } from "./model.js";
 import { joinLocalSession } from "./room.js";
+import type { AuthorizeRoom } from "./roomSession.js";
 import { isRoomBattlefield } from "./roomSnapshot.js";
 import { STAGE_COUNT } from "./stages.js";
 import { isInteger, isRecord } from "./stateValidation.js";
@@ -119,11 +120,12 @@ export class OpenClient {
 
   constructor(
     target: OpenTarget,
+    authorizeRoom: AuthorizeRoom,
     private readonly onView: (view: LobbyView, names: PilotNames) => void,
     private readonly onStatus: (status: string) => void,
   ) {
     this.report("connecting");
-    void this.connect(target).catch((error: unknown) => {
+    void this.connect(target, authorizeRoom).catch((error: unknown) => {
       this.report(`error: ${error instanceof Error ? error.message : "Room connection failed."}`);
     });
   }
@@ -165,11 +167,12 @@ export class OpenClient {
     }
   }
 
-  private async connect(target: OpenTarget): Promise<void> {
+  private async connect(target: OpenTarget, authorizeRoom: AuthorizeRoom): Promise<void> {
     if (target === "local") await joinLocalSession("/", this.session.signal);
+    else await authorizeRoom(this.session.signal);
     if (this.session.signal.aborted) return;
     this.room = new RoomClient({
-      ...(target === "local" ? { baseUrl: "/" } : { observationProtocol: 2 }),
+      ...(target === "local" ? { baseUrl: "/" } : { baseUrl: "./", observationProtocol: 2 }),
       cloneSnapshots: false,
       onSnapshot: snapshot => this.snapshotReceived(snapshot),
       onPlayersChanged: players => this.playersChanged(players),

@@ -1,15 +1,15 @@
 import { element, text } from "./hud.js";
 import type { createPlatform } from "./platform.js";
 
-function setupFullscreen(request: () => Promise<boolean>, close: () => void): void {
+function setupFullscreen(platform: ReturnType<typeof createPlatform>, close: () => void): void {
   const fullscreen = element<HTMLButtonElement>("fullscreen");
   const settingsStatus = element("settings-status");
-  fullscreen.hidden = window.parent !== window || !document.fullscreenEnabled;
+  fullscreen.hidden = !platform.standalone || !document.fullscreenEnabled;
   fullscreen.addEventListener("click", async () => {
     fullscreen.disabled = true;
     const succeeded = document.fullscreenElement
       ? await document.exitFullscreen().then(() => true, () => false)
-      : await request();
+      : await platform.fullscreen();
     fullscreen.disabled = false;
     settingsStatus.hidden = succeeded;
     text(settingsStatus, succeeded ? "" : "Fullscreen is unavailable.");
@@ -59,8 +59,9 @@ export function setupSettings(
 
   const refocus = () => { if (!inMenu) focusArena(); };
   bindSettings(settings, platform.setVolume, refocus);
-  setupFullscreen(platform.fullscreen, () => { settings.open = false; refocus(); });
+  setupFullscreen(platform, () => { settings.open = false; refocus(); });
   saveButton.addEventListener("click", async () => {
+    if (!canSave || saving) return;
     saving = true;
     render();
     focusArena();

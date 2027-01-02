@@ -66,11 +66,14 @@ export class CampaignPacks {
   private readonly file = element<HTMLInputElement>("stage-pack-file");
   private readonly choose = element<HTMLSelectElement>("stage-pack-select");
   private readonly status = element("stage-pack-status");
-  private readonly standalone = window === window.parent;
   private stored?: PackSource;
   private packId?: string;
 
-  constructor(private readonly inMenu: () => boolean, private readonly onPackChanged: () => void) {
+  constructor(
+    private readonly standalone: boolean,
+    private readonly inMenu: () => boolean,
+    private readonly onPackChanged: () => void,
+  ) {
     if (this.standalone) this.restore();
     this.renderChoice();
     this.file.addEventListener("change", () => { void this.readFile(); });

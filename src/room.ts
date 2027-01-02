@@ -2,6 +2,7 @@ import { getRandseedGameId, RoomClient } from "#browser-sdk";
 import type { RoomSnapshot } from "#browser-sdk";
 import type { Input, RoomMode, Seat, State } from "./model.js";
 import { isRoomMode } from "./modes.js";
+import type { AuthorizeRoom } from "./roomSession.js";
 import { ownBattlefield } from "./roomSnapshot.js";
 
 type StateListener = (state: State, seat: Seat) => void;
@@ -30,10 +31,21 @@ function reportStatus(signal: AbortSignal, change: (status: string) => void) {
   };
 }
 
+async function authorizeConnection(
+  mode: RoomMode, local: boolean, baseUrl: string, signal: AbortSignal, authorizeRoom?: AuthorizeRoom,
+): Promise<void> {
+  if (!local && mode !== hostedMode()) throw new Error("This deployment hosts a different room mode.");
+  if (!getRandseedGameId()) throw new Error("Open the RandSeed game page or start the local room server.");
+  if (local) await joinLocalSession(baseUrl, signal);
+  else if (authorizeRoom) await authorizeRoom(signal);
+  else throw new Error("Online play is unavailable for this release.");
+}
+
 export function joinRoom(
   onState: StateListener,
   onStatus: (status: string) => void,
   mode: RoomMode = "coop",
+  authorizeRoom?: AuthorizeRoom,
 ): { send(input: Input, immediate?: boolean): void; close(): void } {
   const session = new AbortController();
   const local = import.meta.env.DEV
@@ -55,12 +67,10 @@ export function joinRoom(
     if (room?.status === "connected") report("connected");
   };
   const connect = async () => {
-    if (!local && mode !== hostedMode()) throw new Error("This deployment hosts a different room mode.");
-    if (!getRandseedGameId()) throw new Error("Open the RandSeed game page or start the local room server.");
-    if (local) await joinLocalSession(baseUrl, session.signal);
+    await authorizeConnection(mode, local, baseUrl, session.signal, authorizeRoom);
     if (session.signal.aborted) return;
     room = new RoomClient({
-      ...(local ? { baseUrl } : { observationProtocol: 2 }),
+      ...(local ? { baseUrl } : { baseUrl: "./", observationProtocol: 2 }),
       onSnapshot: publish,
       onStatusChange(status) {
         if (status === "reconnecting") received = false;

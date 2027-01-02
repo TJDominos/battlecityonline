@@ -14,6 +14,7 @@ import { createPlatform } from "./platform.js";
 import { createProgress } from "./progress.js";
 import { Records } from "./records.js";
 import { joinRoom } from "./room.js";
+import { createRoomAuthorization } from "./roomSession.js";
 import { startScene } from "./scene.js";
 import { setupSettings } from "./settings.js";
 import { createCampaign, createState, step } from "./simulation.js";
@@ -59,17 +60,18 @@ let lastRoomInput: Input | undefined;
 const controls = new Controls(element("touch-controls"), element("touch-pad"), () => sendRoomInput(true));
 const platform = createPlatform();
 const settings = setupSettings(platform, saveSolo, () => arena.focus({ preventScroll: true }));
-const packs = new CampaignPacks(() => run.kind === "menu", () => home.refresh());
+const packs = new CampaignPacks(platform.standalone, () => run.kind === "menu", () => home.refresh());
 const home = new Home(() => packs.selected());
 const editor = new Editor(startTest);
 const progress = createProgress(platform.ready, (message, canContinue, canSave, stage) => {
   settings.showProgress(message, canContinue, canSave);
   renderContinueStage(stage);
 });
+const authorizeRoom = createRoomAuthorization(platform.ready, progress);
 const target = openTarget();
 const records = new Records(target === "local");
 const lobby = target && new Lobby(
-  target, showOpenMatch, () => enter({ kind: "menu" }), () => home.selectedOnlineStage(),
+  target, authorizeRoom, showOpenMatch, () => enter({ kind: "menu" }), () => home.selectedOnlineStage(),
   blocked => records.setBlocked(blocked),
 );
 
@@ -244,6 +246,7 @@ function showOpenMatch(match?: OpenMatch): void {
 }
 
 function join(mode: RoomMode): void {
+  if (run.kind !== "menu") return;
   const room: RoomRun = { kind: "room", mode, status: "connecting" };
   enter(room);
   room.link = joinRoom((next, seat) => {
@@ -260,7 +263,7 @@ function join(mode: RoomMode): void {
     lastRoomInput = undefined;
     renderStats();
     renderMenu();
-  }, mode);
+  }, mode, authorizeRoom);
 }
 
 function tick(): void {
@@ -314,10 +317,20 @@ document.addEventListener("keydown", event => {
   event.preventDefault();
   stopTest();
 });
-element("continue-solo").addEventListener("click", () => {
-  const restored = progress.resume();
-  if (restored) startLocal("solo", restored);
-});
+let continuing = false;
+async function continueSolo(): Promise<void> {
+  if (continuing || run.kind !== "menu" || lobby?.blocksLocal()) return;
+  continuing = true;
+  const menu = run;
+  try {
+    const restored = await progress.resumeAuthorized();
+    if (restored && run === menu) startLocal("solo", restored);
+  } finally {
+    continuing = false;
+  }
+}
+
+element("continue-solo").addEventListener("click", () => { void continueSolo(); });
 element("solo").addEventListener("click", () => startLocal("solo"));
 element("coop").addEventListener("click", () => startLocal("coop"));
 restart.addEventListener("click", () => { if (run.kind === "local") enter(run); });
@@ -329,11 +342,18 @@ menuButton.addEventListener("click", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "hidden") void saveSolo();
 });
-window.addEventListener("pagehide", () => {
+window.addEventListener("pagehide", event => {
   records.close();
-  void saveSolo();
+  const saved = saveSolo();
   lobby?.close();
   if (run.kind === "room") run.link?.close();
+  if (platform.standalone) return;
+  const retire = () => {
+    progress.retire();
+    platform.disconnect();
+  };
+  if (event.persisted) retire();
+  else void saved.finally(retire);
 });
 window.addEventListener("pageshow", event => {
   if (event.persisted && run.kind === "room") enter({ kind: "menu" });

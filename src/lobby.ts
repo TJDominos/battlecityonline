@@ -4,6 +4,7 @@ import type { LobbyInput, LobbyTableView, LobbyView } from "./lobbyContract.js";
 import type { Input, RoomMode } from "./model.js";
 import { OpenClient } from "./openClient.js";
 import type { OpenTarget, PilotNames } from "./openClient.js";
+import type { AuthorizeRoom } from "./roomSession.js";
 import { renderLobby, renderMatchRoom, setupModeTiles } from "./openView.js";
 
 const COMMAND_WAIT_MS = 2500;
@@ -33,6 +34,7 @@ export class Lobby {
 
   constructor(
     private readonly target: OpenTarget,
+    private readonly authorizeRoom: AuthorizeRoom,
     private readonly onMatch: (match?: OpenMatch) => void,
     private readonly onExit: () => void,
     private readonly onlineStage: () => number | "random",
@@ -119,12 +121,13 @@ export class Lobby {
   }
 
   private open(intent?: EntryIntent): void {
+    if (["connecting", "matching", "reconnecting", "connected"].includes(this.status)) return;
     this.close();
     this.intent = intent;
     const attempt = this.generation;
     this.status = "connecting";
     this.render();
-    this.connection = new OpenClient(this.target, (next, players) => {
+    this.connection = new OpenClient(this.target, this.authorizeRoom, (next, players) => {
       if (attempt === this.generation) this.received(next, players);
     }, next => {
       if (attempt === this.generation) this.connectionChanged(next);
