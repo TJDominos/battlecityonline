@@ -162,6 +162,11 @@ activity total, a sample of online pilots and a separate public Match
 directory before you connect. See [hybrid hosting and preflight](docs/hybrid.md)
 for release setup, storage and directory eligibility.
 
+On compatible hosted Open Rooms, the server stages normal table completions
+in Room SQL and delivers private settlement documents to RandSeed game data.
+See the [online settlement storage guide](docs/online-storage.md) for scoring,
+recovery, capacity and host requirements.
+
 ## Records and replays
 
 Open **Records** from the home lobby of the local Open Room harness to
@@ -214,6 +219,11 @@ node scripts/static.mjs
 node scripts/hybrid.mjs
 node scripts/directory.mjs
 node scripts/activeTables.mjs
+node scripts/settlementDomain.mjs
+node scripts/settlementStore.mjs
+node scripts/settlementQueue.mjs
+npm run build:backend-bundle
+node scripts/settlementIntegration.mjs
 ```
 
 Browser tests bind a loopback port and write screenshots to `.local/`.
@@ -228,5 +238,8 @@ and five independent Chromium profiles. Their screenshots are in
 `.local/campaign/`.
 The live replay check runs four matches in a disposable Open Room and
 writes screenshots and measured file sizes to `.local/replay-browser/`.
+The settlement checks use synthetic SDK requests and local SQLite. See the
+[storage gate](docs/online-storage.md#verification) for the committed build
+preflight and the separate target-host checks.
 
 See the [multiplayer roadmap](docs/roadmap.md) for project status.

@@ -4,6 +4,12 @@ Ranking, shared records and deployed Preview gates remain open. The game-side lo
 The [roadmap](roadmap.md) tracks shipped game features. This plan breaks down its
 three open items for ranking, shared records and hosted acceptance.
 
+The hosted game bundle implements [private game-owned settlement
+storage](online-storage.md). It records a normally completed table through
+Room SQL staging and RandSeed game data. The account and public publication
+work below still requires its own contracts and acceptance. Confirm the
+deployment and its data scope with the release owner before testing it.
+
 Read [settlement and player history](verified-results.md) alongside
 [shared replays and presence](hosted-records.md). The same completed table
 supplies both paths. A player can see a verified result while its replay is

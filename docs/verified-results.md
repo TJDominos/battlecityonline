@@ -1,10 +1,14 @@
 # Verified results, rankings, and personal history
 
-Design proposal for hosted Tank Battle Online. The current game displays
-finished table results in the [Open Room](open-room.md), and the local harness
-saves [Records and replays](replays.md). The game currently awards no online rank
-points. This proposal records the source-level interfaces reviewed for
-[result delivery](hosted-plan.md#baseline-and-ownership). The current
+Design proposal for hosted Tank Battle Online. The game displays finished
+tables in the [Open Room](open-room.md) and the local harness saves
+[Records and replays](replays.md). The hosted bundle has a separate
+[private settlement store](online-storage.md) with round-scoped seat points
+for the game server. Official Result Units, account attribution, shared
+replays, rankings and personal history remain proposed.
+
+This proposal records the source-level interfaces reviewed for
+[result delivery](hosted-plan.md#baseline-and-ownership). The
 [hybrid release contract](hybrid.md) covers browsing, solo saves and Room
 entry. Result delivery on a deployed Preview or public release is unverified.
 

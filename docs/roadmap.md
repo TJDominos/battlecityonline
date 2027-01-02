@@ -43,8 +43,10 @@
 - [x] Support queue cancellation, reconnect, results, rematches and return to the lobby.
 - [x] Save completed online game records on the local host. See [Replay storage](replays.md).
 - [x] View public match records and seek through anonymized replays without joining a room.
+- [x] Stage and deliver [private game-owned settlements](online-storage.md) in the hosted Open Room bundle.
 - [ ] Rank PvP wins. Co-op, ties and losses do not award competitive points.
 - [ ] Connect the public record archive to persistent shared hosting.
+- [ ] Verify private settlement storage, recovery and scope on an authorized target host.
 - [ ] Validate hosted accounts and rooms on RandSeed Preview.
 
 See the [Hosted game delivery plan](hosted-plan.md).
