@@ -9,6 +9,7 @@ async function openHosted(page, harness, options, flags = []) {
   await page.waitForFunction(() => globalThis.mountGame);
   const game = new URL(harness.game);
   for (const flag of flags) game.searchParams.set(flag, "");
+  if (flags.includes("wrong-host")) game.searchParams.set("host", "http://127.0.0.1:1");
   await page.evaluate(({ url, options }) => mountGame(url, options), { url: game.href, options });
   return page.frameLocator("iframe");
 }
@@ -128,6 +129,10 @@ async function verifyUnavailable(page, harness) {
   const missingId = await openHosted(page, harness, { storage: true }, ["no-id"]);
   assert.deepEqual(await status(missingId), { hosted: true, storage: false });
   assert.equal(await page.evaluate(() => shell.viewport), null);
+  const wrongHost = await openHosted(page, harness, { storage: true }, ["wrong-host"]);
+  assert.deepEqual(await status(wrongHost), { hosted: true, storage: false });
+  await requestFullscreen(wrongHost, false);
+  assert.deepEqual(await page.evaluate(() => shell.calls), []);
   await page.goto(harness.shell.href);
   await page.evaluate(url => {
     const iframe = document.createElement("iframe");
@@ -141,17 +146,20 @@ async function verifyUnavailable(page, harness) {
 
 async function verifyAppFrame(page, harness) {
   const frame = await openHosted(page, { ...harness, game: harness.app }, { storage: true });
-  await expect(frame.locator('meta[name="randseed-game-id"]')).toHaveAttribute("content", "ironwood-platform-fixture");
+  await expect(frame.locator('meta[name="randseed-game-id"]')).toHaveAttribute("content", harness.gameId);
   await expect(frame.locator('meta[name="randseed-host-origin"]')).toHaveAttribute("content", harness.shell.origin);
   await expect(frame.locator("#lobby")).toBeVisible({ timeout: 10_000 });
   await expect(frame.locator("#game-station")).toBeHidden();
+  await expect(frame.locator("#arena canvas")).toHaveAttribute("role", "img", { timeout: 10_000 });
   await frame.locator("#solo").click();
   await expect(frame.locator("main")).toHaveAttribute("data-mode", "solo");
   await expect(frame.locator("#arena canvas")).toBeVisible({ timeout: 10_000 });
 }
 
 async function verifyStandalone(page, harness) {
-  await page.goto(harness.game.href);
+  const url = new URL(harness.game);
+  url.searchParams.delete("host");
+  await page.goto(url.href);
   await page.waitForFunction(() => globalThis.game);
   assert.deepEqual(await page.evaluate(() => game.status()), { hosted: false, storage: false });
   await page.evaluate(() => {

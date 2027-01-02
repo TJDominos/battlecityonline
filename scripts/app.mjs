@@ -31,7 +31,7 @@ async function checkContinued(page, scope) {
 }
 
 async function verifyLocalSave(page, harness) {
-  await page.goto(harness.app.href);
+  await page.goto(new URL(harness.app.pathname, harness.app).href);
   await reachUpgrade(page, page);
   const before = await saveSolo(page, "Solo progress saved on this browser.");
   assert.equal(before.schemaVersion, 1);
