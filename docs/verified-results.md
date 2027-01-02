@@ -3,8 +3,10 @@
 Design proposal for hosted Tank Battle Online. The current game displays
 finished table results in the [Open Room](open-room.md), and the local harness
 saves [Records and replays](replays.md). The game currently awards no online rank
-points. The SDK pins in the game README support the source-level interfaces
-below. Availability on a deployed Preview or public release is unverified.
+points. This proposal records the source-level interfaces reviewed for
+[result delivery](hosted-plan.md#baseline-and-ownership). The current
+[hybrid release contract](hybrid.md) covers browsing, solo saves and Room
+entry. Result delivery on a deployed Preview or public release is unverified.
 
 ## Eligibility and scoring
 

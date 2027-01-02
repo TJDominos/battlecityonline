@@ -1,11 +1,12 @@
 # Open Room play and hosting
 
 Choose **Browse Open Room** or select an online mode from the Tank Battle
-Online home lobby to connect. Before you connect, **Online players** shows
-a **Demo · Fictional roster**. After connecting, **Room players** shows
-actual players and activity in your current Open Room. Your row is marked
-**You**. The game uses the display name supplied by the RandSeed SDK when
-available, with an assigned **Pilot 01**-style alias as a fallback.
+Online home lobby to connect. Before you connect, eligible hosted releases
+can show scoped **Online players** and **Public matches**. Local and static
+builds show a **Demo · Fictional roster**. After connecting, **Room players**
+shows players in your current Open Room. Your row is marked **You**. The
+game uses the display name supplied by the RandSeed SDK when available,
+with an assigned **Pilot 01**-style alias as a fallback.
 
 ## Join a match
 
@@ -34,8 +35,10 @@ entry expires after 60 seconds if the match has yet to start.
 
 The match panel shows your seat and its pilot status. Separate matches,
 including several of the same mode, can run concurrently in the Open Room.
-Each participant receives only their own match battlefield. The game
-tracks each match result separately and uses no online ranking.
+**In-progress tables** shows the mode and participant count of each in-progress
+table in your current Open Room. Each participant receives only their own
+match battlefield. The game tracks each match result separately and uses
+no online ranking.
 
 The server simulates matches at 20 ticks per second. In 4P co-op, the
 on-field enemy limit rises from five to eight, and reinforcement attempts
@@ -85,18 +88,20 @@ clears its in-memory assignments.
 
 Deploy a compatible full-stack release through the Creator Portal.
 Use the Open Room allocation policy (`room.allocationPolicy: "open"`)
-and a Play host with Open Room support and verified membership
-transport. Build the browser with `npm run build` and use the default
-game server entry point from `npm run server`. Leave `VITE_IRONWOOD_MODE`
-and `IRONWOOD_MODE` unset for this setup. The hosted browser uses Room
-Observation protocol 2. The game server supplies authenticated private
-views and participates in the active roster lifecycle through the
-pinned server SDK.
+and a Play host with Open Room support and verified membership transport.
+The deployment manifest uses the browser assets built by `npm run build`
+and the Node backend staged by `npm run build:backend-bundle`. Leave
+`VITE_IRONWOOD_MODE` and `IRONWOOD_MODE` unset for this setup. The hosted
+browser uses Room Observation protocol 2. The game server supplies
+authenticated private views and participates in the active roster
+lifecycle through the pinned Server SDK.
 
 RandSeed handles edge routing and assigns the outer Room when an
 authorized pilot enters. Within that Room, the game assigns waiting
-rooms and match seats. Online counts and match lists cover the current
-Open Room. The game provides no region selector.
+rooms and match seats. The pre-entry directory covers the authorized
+release scope. Waiting rooms, active tables and connected player counts
+cover the current Open Room. The game provides no region selector.
+See [hybrid hosting](hybrid.md) for release settings and browsing limits.
 
 For hosted acceptance, use an authorized Preview on the target Play
 host and separate accounts. Exercise opt-in entry, the initial private

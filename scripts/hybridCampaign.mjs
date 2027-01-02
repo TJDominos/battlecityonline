@@ -81,7 +81,7 @@ async function advanceStage(journey, fixture) {
 }
 
 export async function checkCampaign(journey, fixture) {
-  const { page, frame, mount, saved } = journey;
+  const { page, frame, mount, saved, events } = journey;
   await page.evaluate(({ owner, checkpoint }) => hybridHost.seed(owner, checkpoint),
     { owner: publicOwner, checkpoint: fixture.checkpoint });
   await mount({ scope: publicOwner });
@@ -90,7 +90,13 @@ export async function checkCampaign(journey, fixture) {
   }, { key: soloSlot, checkpoint: fixture.checkpoint });
   await expect(frame.locator("#continue-stage")).toHaveText("Stage 01");
   const checkpoint = await advanceStage(journey, fixture);
+  const beforeRemount = (await events()).length;
   await page.evaluate(() => shell.remount());
+  await expect(frame.locator("#arena canvas")).toHaveAttribute("role", "img", { timeout: 10_000 });
+  await expect.poll(async () => (await events()).slice(beforeRemount)
+    .find(event => event.method === "storage.getProgress")).toEqual({
+    method: "storage.getProgress", scope: publicOwner,
+  });
   await expect(frame.locator("#continue-stage")).toHaveText("Stage 02");
   await resumeSolo(journey);
   await expectBattle(frame, 2, checkpoint.data.state.score, checkpoint.data.state.players[0].lives);

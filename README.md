@@ -6,20 +6,13 @@ by the RandSeed SDKs.
 
 ## Run locally
 
-Use Node.js 22.12 or newer and install dependencies with `npm ci` in a fresh
-checkout. SDK preparation requires access to the following Git revisions.
-
-| SDK | Source checkout | Commit |
-| --- | --- | --- |
-| Browser | Gamecreator | `347d53dd35535de67f18ec9f17c096cb3ee8d4b9` |
-| Server | RandseedSDK | `1989be912d3819760c29a6607ac4db91bbd691d9` |
-
-Set each variable to your local path to the corresponding checkout before
-building or starting the game.
+Use Node.js 22.12 or newer. The lockfile pins the Browser SDK
+`@randseed/game-sdk@0.21.1`, the CLI `@randseed/cli@0.3.0` and the
+Server SDK Git revision `e2a266cd4ff22607b7d69202f04a4939e1cf6bf4`.
+Installing requires npm registry and Git access.
 
 ```sh
-export RANDSEED_GAMECREATOR_SOURCE=/path/to/Gamecreator
-export RANDSEED_SERVER_SDK_SOURCE=/path/to/RandseedSDK
+npm ci
 npm run room
 ```
 
@@ -29,9 +22,9 @@ Use the arrows beside the preview or **Browse maps** to choose a stage.
 Choose **Solo** or **Local co-op** to start there. **Continue solo**
 resumes your checkpoint at its saved stage and pack.
 
-Choose **Browse Open Room** or an online mode to connect. Until you connect,
-the **Online players** panel shows a **Demo · Fictional roster**. Once
-connected, **Room players** shows actual players in the current Open Room.
+Choose **Browse Open Room** or an online mode to connect. The disconnected
+local harness shows a **Demo · Fictional roster**. After entry, **Room players**
+shows the current Open Room roster.
 Use one browser profile per online player in the local harness. Tabs in the
 same profile share a seat. See [Open Room play and hosting](docs/open-room.md)
 for creating and joining co-op rooms, matchmaking, reconnecting, and hosting.
@@ -132,9 +125,10 @@ Solo saves periodically and when returning to the lobby or leaving the
 page. Use **Settings → Save solo** to save on demand and **Continue solo**
 to resume. Starting another Solo run replaces the single slot on its next
 save. The standalone and local room harness use browser storage for solo
-play. A hosted game uses Player Shell storage when provided. Cloud sync
-may stay pending while offline, and saving may be unavailable in Preview
-environments that omit storage. The game reports these states in Settings.
+play. A compatible hosted release uses Player Shell storage with the
+release's solo progress permission. Without current access, solo play can
+continue in memory and Settings shows the save status. See the
+[solo save lifecycle](docs/hybrid.md#solo-saves-and-room-startup).
 Local co-op and room games do not use the solo slot.
 
 ## Map editor and local campaigns
@@ -162,6 +156,11 @@ preview. Online play requires the local room server or a compatible
 RandSeed full-stack release and Player Shell. Starting a local game leaves
 the Open Room, and returning to the lobby leaves you disconnected until
 you opt in again.
+
+On a compatible hosted release, the home lobby can show an authorized
+activity total, a sample of online pilots and a separate public Match
+directory before you connect. See [hybrid hosting and preflight](docs/hybrid.md)
+for release setup, storage and directory eligibility.
 
 ## Records and replays
 
@@ -212,13 +211,17 @@ node scripts/platform.mjs
 node scripts/progress.mjs
 node scripts/app.mjs
 node scripts/static.mjs
+node scripts/hybrid.mjs
+node scripts/directory.mjs
+node scripts/activeTables.mjs
 ```
 
 Browser tests bind a loopback port and write screenshots to `.local/`.
 The browser carrier checks in the app, survival, and static scripts reuse
 the route compiled by `npm test`. The static check also uses `npm run build`.
-The platform and app tests require `RANDSEED_GAMECREATOR_SOURCE` to exercise
-the pinned runtime in a local Player Shell harness.
+The platform, app, hybrid and directory browser tests use
+`RANDSEED_GAMECREATOR_SOURCE`, the path to a Gamecreator checkout with the
+pinned runtime revision available to the local Player Shell harness.
 The campaign replay verifies all 35 stages from a single new Solo run
 with ordinary inputs. Open Room tests cover the domain, the local SDK host,
 and five independent Chromium profiles. Their screenshots are in

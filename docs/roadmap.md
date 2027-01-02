@@ -38,7 +38,7 @@
 
 ## Open Room
 
-- [x] Keep the lobby offline until a player chooses online play. Show real Open Room members after connecting.
+- [x] Browse authorized hosted activity and public Match summaries before Room entry. Start Room setup only on an explicit online action on on-demand releases.
 - [x] Let the game server manage waiting rooms and simultaneous matches within one [Open Room](open-room.md).
 - [x] Support queue cancellation, reconnect, results, rematches and return to the lobby.
 - [x] Save completed online game records on the local host. See [Replay storage](replays.md).
@@ -56,6 +56,7 @@ The local demo uses one shared room. RandSeed handles edge routing for hosted ga
 - [x] Start local and online modes from one screen, with direct access to rules and settings.
 - [x] Preview the 35 maps and choose a starting stage for Solo and local co-op.
 - [x] Create a co-op room with a chosen or random map and preview waiting rooms before joining one.
-- [x] Show a labeled demo roster while the platform's separate player list is unavailable.
+- [x] Show a labeled fictional roster in standalone and local builds. Show availability or live reads in the hosted lobby.
+- [x] Support [Player Shell solo saves and active table summaries](hybrid.md) on compatible releases.
 - [x] Preserve old checkpoints while adding ice, directional walls and damage to the new campaign.
 - [x] Draw a stage locally, test it without overwriting Solo progress, then save or export it.

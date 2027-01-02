@@ -1,6 +1,6 @@
 # Hosted game delivery plan
 
-This is a design for review. All implementation and Preview gates below remain open.
+Ranking, shared records and deployed Preview gates remain open. The game-side lobby uses the [hybrid release contract](hybrid.md).
 The [roadmap](roadmap.md) tracks shipped game features. This plan breaks down its
 three open items for ranking, shared records and hosted acceptance.
 
@@ -18,9 +18,9 @@ Store one award per winner for that round.
 
 ## Baseline and ownership
 
-The game baseline is `fa85cf10`. The [pinned SDK sources](../README.md)
-match the inspected Gamecreator `dev` and RandseedSDK `main` tips. This says
-nothing about which versions an actual host has deployed.
+The design baseline is `fa85cf10`. The SDK interfaces discussed here reflect
+Gamecreator and RandseedSDK source at that snapshot. See the [current game
+pins](../README.md#run-locally) and verify the target host separately.
 
 - The game server owns table state, final seat outcomes and anonymous playback
   data. The browser renders projections and submits actions only.
@@ -40,7 +40,7 @@ nothing about which versions an actual host has deployed.
 | C | B | Platform projects public rankings and private player history. Game connects the lobby and personal views. | Verify both winning teammates, ties across pages, current player's position, late updates, corrected results and denied cross-account reads. |
 | D | A, with the same table key as B | Host and game validate a durable capture path, private staging, an anonymous catalog and playback access. | Interrupt a long campaign during upload. Resume after host recovery and reproduce its last frame. Demonstrate that recording failure leaves no partial public replay. |
 | E | B, C, D | Game and host join own history to the published replay without coupling score delivery to archive timing. | Delay or retry either path. Check totals remain unchanged by replay repair. A spectator watches without a seat or another player's identity. |
-| F | Independent of B–E | Platform specifies presence without joining. Only then replace the demo provider in the hosted lobby. | Compare disconnected, unavailable, idle and connected views. Nobody enters a Room merely by opening the lobby. |
+| F | Independent of B–E | The game reads authorized activity and public Match summaries through the Player Shell. Target-host verification remains open. | Compare disconnected, unavailable, idle and connected views. On-demand releases make no Room calls merely by opening the lobby. |
 | G | A–F and explicit Preview access | Release owners exercise the pinned game and host together in an isolated Preview. | Record the evidence below. Track missing capabilities as blocked, never as an empty successful response. |
 
 ## Acceptance checklist
@@ -75,9 +75,9 @@ nothing about which versions an actual host has deployed.
 For future implementation, reuse the [existing game checks](../README.md#verify).
 Start with `scripts/openDomain.mjs`, `scripts/openHost.mjs` and
 `scripts/openPlay.mjs` for B, the replay scripts for D–E, and
-`scripts/static.mjs` and `scripts/platform.mjs` for F. Extend them for the
-new cases. Add platform integration tests for admission, persistence, reads
-and recovery before G. Local tests cannot establish hosted acceptance.
+`scripts/static.mjs`, `scripts/hybrid.mjs` and `scripts/directory.mjs` for
+local checks of F. Before G, verify admission, persistence, reads and
+recovery against the authorized host.
 
 For each gate record the exact game revision, SDK and host versions, isolated
 environment, scenario, observed totals, anonymous replay references and a

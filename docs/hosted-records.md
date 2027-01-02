@@ -13,12 +13,13 @@ if the archive directory survives. In-flight capture is in memory. The default
 hosted entry point runs `openGame` without that observer, spool, or HTTP route.
 Static builds can open Records and display its availability state.
 
-At the SDK pins in the game README, Room owns tick commit and recovery. The
+At this design's source baseline, Room owns tick commit and recovery. The
 connected roster is room-local, and the container lacks outbound internet access.
 Upstream has bounded transition outbox patterns and server-only scoped document
 writes with revisions. Document writes run outside the Room transaction. Outer-match
-archives and Solo storage serve other contracts. Per-table capture, public reads, and
-no-seat presence need new capabilities. Preview and production remain unverified.
+archives and solo progress serve separate use cases. Per-table capture and public
+replay reads still need host support. See [hybrid hosting](hybrid.md) for the
+current pre-entry activity and Match directory. Deployed access remains unverified.
 
 ## Proposed capture and export
 
@@ -156,20 +157,16 @@ examples. Measure busy rooms and long campaigns in the target host.
 
 ## Lobby and acceptance
 
-Local uses the existing catalog and fictional demo fallback while disconnected.
-Static keeps local play and an offline Records availability message. Hosted
-uses Records when the scoped read capability is enabled. Preview tests the same
-flow with isolated access. Solo, shared keyboard, map editor, and Records
-never allocate a Room. Connecting remains an explicit choice, with no region
-selector. A connected view gives priority to the actual Room roster.
+Local uses the existing catalog and fictional demo roster while disconnected.
+Static keeps local play and an offline Records availability message. The hosted
+game displays Records availability. The proposed hosted catalog would require
+scoped read access. Test it with isolated Preview access.
 
-Propose a shell-mediated presence read and optional authenticated lease renewal.
-Leases expire on inactivity or are revoked on sign-out. Count participants once per
-scoped subject across tabs. Use approved pilot aliases and coarse activity only
-under an explicit visibility policy. The game gets no membership tokens,
-principal IDs, or room IDs from presence, and a lease never reserves a seat.
-Until supported or on error, retain the labeled fictional demo or display
-presence unavailable. Keep demo counts separate from live counts.
+On an eligible on-demand release, Solo, shared keyboard, map editor and Records
+do not allocate a Room. The Player Shell owns foreground leases. The hosted
+lobby shows authorized activity with a bounded sample of public display fields,
+or an availability message. A connected view shows the current Open Room roster,
+waiting rooms and active table summaries. These views provide no region selector.
 
 Before Preview acceptance, provision the compatible Worker, Server and browser
 SDKs, shell, persistent export/index storage, and isolated grants. Use separate
