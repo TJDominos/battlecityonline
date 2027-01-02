@@ -10,6 +10,7 @@ await build({
   root,
   configFile: false,
   publicDir: false,
+  define: { HOSTED_ROOM_PACKAGE: true },
   ssr: { noExternal: ["@randseed/server-sdk"] },
   build: {
     ssr: "server/entry.ts",

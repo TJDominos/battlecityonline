@@ -6,6 +6,7 @@ import { HZ } from "../src/model.js";
 import { ROOM_MODES, seatsFor } from "../src/modes.js";
 import { roomGame } from "./game.js";
 import { isCoopMode, selectStage } from "./selection.js";
+import type { Settlement } from "./settlementContract.js";
 
 export type Activity =
   | { status: "idle" }
@@ -48,6 +49,7 @@ export interface OpenState {
   members: Member[];
   tables: Table[];
   nextTable: number;
+  readonly recentSettlements?: readonly Settlement[];
 }
 
 export interface BattleFrame {
