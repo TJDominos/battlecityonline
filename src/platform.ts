@@ -31,7 +31,7 @@ function localRoomHarness(): boolean {
 function standaloneDocument(local: boolean): boolean {
   try {
     const framed = window.frameElement || window.location.ancestorOrigins?.length;
-    if (framed || document.querySelector('meta[name="randseed-host-origin"]')) return false;
+    if (framed) return false;
     return local || !getRandseedGameId();
   } catch {
     return false;
