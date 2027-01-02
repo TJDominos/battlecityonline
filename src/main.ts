@@ -1,5 +1,6 @@
 import { CampaignPacks, renderContinueStage, renderStage } from "./campaignUi.js";
 import { Controls } from "./controls.js";
+import { Directory } from "./directory.js";
 import { Editor } from "./editor.js";
 import { Home } from "./home.js";
 import { element, renderBriefing, renderHelp, renderHud, roomStatusText, seatName, text } from "./hud.js";
@@ -69,11 +70,23 @@ const progress = createProgress(platform.ready, (message, canContinue, canSave, 
 });
 const authorizeRoom = createRoomAuthorization(platform.ready, progress);
 const target = openTarget();
+const directory = platform.standalone || target === "local" ? undefined : new Directory(platform.ready);
+let directoryAvailable = Boolean(directory);
+let pageHidden = false;
 const records = new Records(target === "local");
 const lobby = target && new Lobby(
   target, authorizeRoom, showOpenMatch, () => enter({ kind: "menu" }), () => home.selectedOnlineStage(),
   blocked => records.setBlocked(blocked),
+  available => {
+    directoryAvailable = available;
+    syncDirectory();
+  },
 );
+
+function syncDirectory(): void {
+  directory?.setVisible(directoryAvailable && run.kind === "menu" && !pageHidden
+    && document.visibilityState === "visible");
+}
 
 function saveSolo(): Promise<void> {
   return run.kind === "local" && run.mode === "solo" ? progress.save(state) : Promise.resolve();
@@ -154,6 +167,7 @@ function renderMenu(): void {
   const inLobby = run.kind === "menu";
   station.hidden = inLobby;
   lobbyScreen.hidden = !inLobby;
+  syncDirectory();
   element("show-rules").hidden = !inLobby;
   matchButtons.hidden = inLobby;
   restart.hidden = !stopped || run.kind !== "local";
@@ -193,6 +207,7 @@ function newField(next: Run): State {
 function enter(next: Run, restored?: State): void {
   const previous = run;
   if (next.kind === "menu") void saveSolo();
+  run = next;
   if (localBattle(next) || (next.kind === "room" && !next.open)) lobby?.close();
   settings.close();
   if (next.kind !== "menu") {
@@ -200,7 +215,6 @@ function enter(next: Run, restored?: State): void {
     home.closeDialogs();
     editor.close();
   }
-  run = next;
   if (previous.kind === "room") previous.link?.close();
   controls.reset();
   lastRoomInput = undefined;
@@ -340,9 +354,12 @@ menuButton.addEventListener("click", () => {
   else enter({ kind: "menu" });
 });
 document.addEventListener("visibilitychange", () => {
+  syncDirectory();
   if (document.visibilityState === "hidden") void saveSolo();
 });
 window.addEventListener("pagehide", event => {
+  pageHidden = true;
+  directory?.retire();
   records.close();
   const saved = saveSolo();
   lobby?.close();
@@ -356,11 +373,13 @@ window.addEventListener("pagehide", event => {
   else void saved.finally(retire);
 });
 window.addEventListener("pageshow", event => {
+  pageHidden = false;
   if (event.persisted && run.kind === "room") enter({ kind: "menu" });
+  else syncDirectory();
 });
 setupRoomModes();
 if (lobby) lobby.close();
-else renderLobby(setupModeTiles(() => {}), undefined, new Map(), "offline", false, "");
+else renderLobby(setupModeTiles(() => {}), undefined, new Map(), "offline", false, "", directory ? "directory" : "demo");
 renderStats();
 renderMenu();
 startScene(() => state, tick, () => run.kind === "room" ? run.seat : undefined);

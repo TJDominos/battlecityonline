@@ -1,5 +1,5 @@
 import type { JsonValue } from "#server-sdk";
-import type { LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRoom } from "../src/lobbyContract.js";
+import type { LobbyActiveTable, LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRoom } from "../src/lobbyContract.js";
 import { seatsFor } from "../src/modes.js";
 import type { MatchTable, Member, OpenState } from "./tables.js";
 import { initialStage, memberById, reconnectTicks, tableOf } from "./tables.js";
@@ -53,12 +53,20 @@ function waitingRooms(state: OpenState): LobbyWaitingRoom[] {
   });
 }
 
+function activeTables(state: OpenState): LobbyActiveTable[] {
+  return state.tables.flatMap(table => table.status === "playing" ? [{
+    mode: table.mode,
+    participants: Object.values(table.round.seats).filter(id => id !== undefined).length,
+  }] : []);
+}
+
 export function project(state: OpenState, active: readonly string[]): Record<string, JsonValue> {
   const members = active.map(id => memberById(state, id));
   const roster = members.map(member => lobbyMember(state, member));
   const queueCounts = { coop: 0, coop4: 0, duel: 0, teams: 0 };
   for (const member of roster) if (member.queuedMode) queueCounts[member.queuedMode] += 1;
   const waiting = waitingRooms(state);
+  const playing = activeTables(state);
   return Object.fromEntries(members.map((member, index) => {
     const table = tableOf(state, member);
     const { activity, revision } = member;
@@ -69,6 +77,7 @@ export function project(state: OpenState, active: readonly string[]): Record<str
       onlineCount: roster.length,
       queueCounts,
       waitingRooms: waiting,
+      activeTables: playing,
       self: {
         ...roster[index], revision,
         ...(activity.status === "queued" ? {

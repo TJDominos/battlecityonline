@@ -115,12 +115,28 @@
             <h2 id="lobby-rooms-title">Waiting rooms</h2>
             <button id="show-records" class="mode records-action records-entry" type="button" aria-haspopup="dialog">Records</button>
           </header>
-          <p id="lobby-empty-rooms"></p>
-          <ul id="lobby-waiting" class="lobby-list"></ul>
+          <div id="public-directory" hidden>
+            <p id="public-match-status" class="lobby-note" role="status"></p>
+            <ul id="public-matches" class="lobby-list"></ul>
+            <div class="directory-actions">
+              <button id="directory-refresh" class="mode" type="button">Refresh</button>
+              <button id="directory-first" class="mode" type="button" hidden>First page</button>
+              <button id="directory-next" class="mode" type="button" hidden>Next page</button>
+            </div>
+          </div>
+          <div id="open-tables">
+            <p id="lobby-empty-rooms" class="lobby-note"></p>
+            <ul id="lobby-waiting" class="lobby-list"></ul>
+            <section id="active-table-section" aria-labelledby="active-table-title" hidden>
+              <h3 id="active-table-title">In-progress tables</h3>
+              <p id="active-table-status" class="lobby-note"></p>
+              <ul id="active-tables" class="lobby-list"></ul>
+            </section>
+          </div>
         </section>
         <section class="home-card home-card-content lobby-pilots" aria-labelledby="lobby-pilots-title">
-          <header class="home-card-heading"><h2 id="lobby-pilots-title">Online players</h2><span id="lobby-online" aria-label="Demo player count">—</span></header>
-          <p id="lobby-empty-pilots">Demo · Fictional roster</p>
+          <header class="home-card-heading"><h2 id="lobby-pilots-title">Online players</h2><span id="lobby-online" aria-label="Online player count">—</span></header>
+          <p id="lobby-empty-pilots" class="lobby-note" role="status"></p>
           <ul id="lobby-roster" class="lobby-list"></ul>
         </section>
       </div>

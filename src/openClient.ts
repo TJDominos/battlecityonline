@@ -1,7 +1,7 @@
 import { getRandseedGameId, RoomClient } from "#browser-sdk";
 import type { RoomPlayer, RoomSnapshot } from "#browser-sdk";
 import {
-  OPEN_CAPACITY, QUEUE_TIMEOUT_TICKS, RECONNECT_GRACE_TICKS,
+  cleanLobbyLabel, isLobbyActiveTables, OPEN_CAPACITY, QUEUE_TIMEOUT_TICKS, RECONNECT_GRACE_TICKS,
 } from "./lobbyContract.js";
 import type { LobbyInput, LobbyMember, LobbyTableView, LobbyView, LobbyWaitingRoom } from "./lobbyContract.js";
 import { isRoomMode, isVersus, ROOM_MODES, seatsFor } from "./modes.js";
@@ -93,7 +93,8 @@ function privateView(view: unknown, ownId: string | undefined): LobbyView | unde
     || !Array.isArray(view.roster) || view.roster.length > OPEN_CAPACITY || !view.roster.every(member)
     || view.onlineCount !== view.roster.filter(pilot => pilot.online).length
     || !Array.isArray(view.waitingRooms) || view.waitingRooms.length > OPEN_CAPACITY
-    || !view.waitingRooms.every(waitingRoom) || !isRecord(view.queueCounts)) return;
+    || !view.waitingRooms.every(waitingRoom) || !isLobbyActiveTables(view.activeTables)
+    || !isRecord(view.queueCounts)) return;
   const { queueCounts, self } = view;
   if (!view.roster.some(pilot => pilot.playerId === ownId && pilot.alias === self.alias)
     || ROOM_MODES.some(mode => !isInteger(queueCounts[mode], 0, OPEN_CAPACITY))) return;
@@ -105,8 +106,8 @@ function privateView(view: unknown, ownId: string | undefined): LobbyView | unde
 function namesFor(players: readonly RoomPlayer[]): PilotNames {
   const entries = new Map<string, string>();
   for (const player of players) {
-    const name = player.displayName?.replace(/[\p{C}]/gu, "").trim().slice(0, 48);
-    if (name && name !== player.playerId) entries.set(player.playerId, name);
+    const name = cleanLobbyLabel(player.displayName);
+    if (name && name !== player.playerId) entries.set(player.playerId, name.slice(0, 48));
   }
   return entries;
 }

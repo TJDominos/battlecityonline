@@ -3,7 +3,7 @@ import { element, ROOM_TITLES, text } from "./hud.js";
 import type { LobbyView, LobbyWaitingRoom } from "./lobbyContract.js";
 import type { RoomMode } from "./model.js";
 import type { PilotNames } from "./openClient.js";
-import { aliasName, toggleText } from "./presence.js";
+import { aliasName, renderPilotList, toggleText } from "./presence.js";
 import { DEFAULT_PACK, stageName, stageTiles } from "./stages.js";
 
 export const MODE_COLOR: Record<RoomMode, string> = { coop: "amber", coop4: "jade", duel: "cyan", teams: "violet" };
@@ -103,4 +103,14 @@ export function renderWaitingRooms(view: LobbyView | undefined, names: PilotName
     });
   }
   toggleText("lobby-empty-rooms", current.length ? "" : view ? "No rooms waiting." : "Available when connected.");
+}
+
+export function renderActiveTables(view: LobbyView | undefined): void {
+  const tables = view?.activeTables;
+  element("active-table-section").hidden = !view;
+  renderPilotList("active-tables", (tables ?? []).map(({ mode, participants }) => ({
+    label: ROOM_TITLES[mode], status: `${participants} pilots`, color: MODE_COLOR[mode],
+  })));
+  toggleText("active-table-status", !tables ? "In-progress tables are unavailable."
+    : tables.length ? "" : "No tables in progress.");
 }

@@ -1,9 +1,15 @@
 import { HZ } from "./model.js";
 import type { Input, Phase, RoomMode, Seat, State, Team } from "./model.js";
+import { isRoomMode, seatsFor } from "./modes.js";
+import { isRecord } from "./stateValidation.js";
 
 export const OPEN_CAPACITY = 16;
 export const QUEUE_TIMEOUT_TICKS = 60 * HZ;
 export const RECONNECT_GRACE_TICKS = 15 * HZ;
+
+export function cleanLobbyLabel(value: string | null | undefined): string {
+  return value?.replace(/[\p{C}]/gu, "").trim() ?? "";
+}
 
 export type CoopMode = Extract<RoomMode, "coop" | "coop4">;
 
@@ -26,6 +32,17 @@ export interface LobbyWaitingRoom {
   stage?: number;
   participants: LobbyParticipant[];
   capacity: number;
+}
+
+export interface LobbyActiveTable {
+  mode: RoomMode;
+  participants: number;
+}
+
+export function isLobbyActiveTables(value: unknown): value is LobbyActiveTable[] | undefined {
+  return value === undefined || (Array.isArray(value) && value.length <= OPEN_CAPACITY
+    && value.every((row: unknown) => isRecord(row) && Object.keys(row).length === 2 && isRoomMode(row.mode)
+      && row.participants === seatsFor(row.mode).length));
 }
 
 export interface LobbyResult {
@@ -53,6 +70,7 @@ export interface LobbyView {
   onlineCount: number;
   queueCounts: Record<RoomMode, number>;
   waitingRooms: LobbyWaitingRoom[];
+  activeTables?: LobbyActiveTable[];
   self: LobbyMember & {
     revision: number;
     queueTicks?: number;

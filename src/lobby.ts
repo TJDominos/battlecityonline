@@ -39,6 +39,7 @@ export class Lobby {
     private readonly onExit: () => void,
     private readonly onlineStage: () => number | "random",
     private readonly onRecordsBlocked: (blocked: boolean) => void,
+    private readonly onDirectoryAvailable: (available: boolean) => void,
   ) {
     element("open-lobby").addEventListener("click", () => this.open());
     element("lobby-back").addEventListener("click", () => this.close());
@@ -55,12 +56,15 @@ export class Lobby {
     const table = this.view?.table;
     lockLocalLaunch(this.blocksLocal());
     const busy = ["connecting", "matching", "reconnecting"].includes(this.status);
+    const directory = this.target === "hosted" && !busy && !this.view && this.status !== "connected";
+    this.onDirectoryAvailable(directory);
     this.onRecordsBlocked(busy || !!table || !!this.pending || this.view?.self.status === "queued");
     if (this.view && table) {
       renderMatchRoom(this.view, table, this.names, this.status === "connected");
     } else {
+      const demo = this.target === "local" && this.status === "available";
       renderLobby(this.tiles, this.status === "connected" ? this.view : undefined, this.names,
-        this.status, !!this.pending, this.feedback);
+        this.status, !!this.pending, this.feedback, directory ? "directory" : demo ? "demo" : "room");
     }
     if (table || this.status === "connected") this.onMatch(table && { table, status: this.status, pending: !!this.pending, feedback: this.feedback });
   }
@@ -108,6 +112,12 @@ export class Lobby {
   }
 
   close(): void {
+    this.resetConnection();
+    this.status = "available";
+    this.render();
+  }
+
+  private resetConnection(): void {
     this.generation++;
     this.intent = undefined;
     this.clearPending();
@@ -116,13 +126,11 @@ export class Lobby {
     this.view = undefined;
     this.names = new Map();
     this.feedback = "";
-    this.status = "available";
-    this.render();
   }
 
   private open(intent?: EntryIntent): void {
     if (["connecting", "matching", "reconnecting", "connected"].includes(this.status)) return;
-    this.close();
+    this.resetConnection();
     this.intent = intent;
     const attempt = this.generation;
     this.status = "connecting";

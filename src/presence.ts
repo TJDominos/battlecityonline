@@ -12,7 +12,7 @@ const LIST_CONTENT = new WeakMap<HTMLElement, string>();
 
 export interface PilotRow {
   label: string;
-  status: string;
+  status?: string;
   own?: boolean;
   color?: string;
 }
@@ -39,11 +39,14 @@ export function renderPilotList(id: string, rows: readonly PilotRow[]): void {
   target.replaceChildren(...rows.map(row => {
     const item = document.createElement("li");
     const label = document.createElement("b");
-    const status = document.createElement("span");
     label.textContent = row.label + (row.own ? " · You" : "");
     if (row.color) label.dataset.color = row.color;
-    status.textContent = row.status;
-    item.append(label, status);
+    item.append(label);
+    if (row.status) {
+      const status = document.createElement("span");
+      status.textContent = row.status;
+      item.append(status);
+    }
     return item;
   }));
 }

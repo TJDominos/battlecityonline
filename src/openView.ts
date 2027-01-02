@@ -5,7 +5,9 @@ import type { RoomMode } from "./model.js";
 import { isVersus, ROOM_MODES, seatsFor } from "./modes.js";
 import type { PilotNames } from "./openClient.js";
 import { aliasName, renderPilotList, renderPresence, toggleText } from "./presence.js";
-import { MODE_COLOR, renderWaitingRooms, roomName, stageSuffix } from "./waitingRooms.js";
+import { MODE_COLOR, renderActiveTables, renderWaitingRooms, roomName, stageSuffix } from "./waitingRooms.js";
+
+type LobbySurface = "directory" | "room" | "demo";
 
 const CONNECTIONS: Record<string, string> = {
   connecting: "Connecting…",
@@ -55,6 +57,7 @@ export function renderLobby(
   status: string,
   pending: boolean,
   feedback: string,
+  surface: LobbySurface,
 ): void {
   const connection = element("lobby-connection");
   const failed = status.startsWith("error:");
@@ -85,8 +88,13 @@ export function renderLobby(
     const seats = seatsFor(mode).length;
     text(info, isVersus(mode) ? `${seats} pilots · Base battle` : `${seats} pilots · Defense`);
   }
-  renderPresence(view, names, available || offline);
+  const directory = surface === "directory";
+  element("public-directory").hidden = !directory;
+  element("open-tables").hidden = directory;
+  text(element("lobby-rooms-title"), directory ? "Public matches" : "Waiting rooms");
+  if (!directory) renderPresence(view, names, surface === "demo");
   renderWaitingRooms(view, names, pending);
+  renderActiveTables(view);
 }
 
 export function renderMatchRoom(view: LobbyView, table: LobbyTableView, names: PilotNames, connected: boolean): void {
