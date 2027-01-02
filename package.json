@@ -7,27 +7,32 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "node scripts/prepare-sdk.mjs && vite",
-    "lint": "node scripts/prepare-sdk.mjs && tsc --noEmit",
-    "build": "node scripts/prepare-sdk.mjs && vite build",
+    "dev": "vite",
+    "lint": "tsc --noEmit",
+    "build": "vite build",
     "test": "tsc --module NodeNext --target ES2022 --strict --skipLibCheck --outDir .local/tests src/simulation.ts src/modes.ts src/stages.ts src/editorData.ts && node --test tests/*.mjs",
     "sdk:prepare": "node scripts/prepare-sdk.mjs",
-    "server:build": "node scripts/prepare-sdk.mjs && tsc --noEmit false --outDir .local/host",
+    "preflight": "node node_modules/@randseed/cli/node/bin/randseed.mjs preflight",
+    "build:backend-bundle": "node scripts/package-room.mjs",
+    "server:build": "tsc --noEmit false --outDir .local/host",
     "server": "npm run server:build && node .local/host/server/entry.js",
     "room": "node server/local.mjs"
   },
   "dependencies": {
+    "@randseed/game-sdk": "0.21.1",
+    "@randseed/server-sdk": "git+https://github.com/RandSeedOrg/RandseedSDK.git#e2a266cd4ff22607b7d69202f04a4939e1cf6bf4",
     "phaser": "3.90.0",
     "ws": "8.23.0"
   },
   "devDependencies": {
+    "@randseed/cli": "0.3.0",
     "typescript": "5.8.3",
     "vite": "6.4.6",
     "@playwright/test": "1.65.1",
     "@types/node": "22.20.5"
   },
   "imports": {
-    "#browser-sdk": "./.local/sdk/browser/dist/index.js",
-    "#server-sdk": "./.local/sdk/server/node/dist/index.js"
+    "#browser-sdk": "@randseed/game-sdk",
+    "#server-sdk": "@randseed/server-sdk"
   }
 }

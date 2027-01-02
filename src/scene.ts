@@ -1,4 +1,4 @@
-import Phaser from "phaser";
+import * as Phaser from "phaser";
 import { cellAt, DELTA as VECTORS } from "./arena.js";
 import { groundKey, makeTextures, surfaceKey } from "./art.js";
 import { BASE_PROJECTILE_SPEED, CLASSIC_LEVELS, projectileSpeed } from "./classic.js";

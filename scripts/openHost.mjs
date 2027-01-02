@@ -225,7 +225,7 @@ async function connectBrowser(page, origin) {
   await expect(page.locator('meta[name="ironwood-open-room"]')).toHaveAttribute("content", "enabled");
   await expect(page.locator('meta[name="ironwood-local-room"]')).toHaveAttribute("content", "enabled");
   return page.evaluate(async () => {
-    const { RoomClient } = await import("/.local/sdk/browser/dist/index.js");
+    const { RoomClient } = await import("/@id/@randseed/game-sdk");
     const session = await fetch("/__local/session", { method: "POST" });
     if (!session.ok) throw new Error("Open Room session failed.");
     const room = new RoomClient({ baseUrl: "/" });

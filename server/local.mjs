@@ -15,7 +15,6 @@ const defaultPort = 4179;
 const privateArchive = resolve(root, "private/records");
 
 function compile() {
-  execFileSync(process.execPath, ["scripts/prepare-sdk.mjs"], { cwd: root, stdio: "inherit" });
   execFileSync(process.execPath, [
     require.resolve("typescript/bin/tsc"), "--noEmit", "false", "--outDir", ".local/host",
   ], { cwd: root, stdio: "inherit" });

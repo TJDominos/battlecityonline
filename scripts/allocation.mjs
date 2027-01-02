@@ -84,7 +84,7 @@ async function connectWithBrowserSdk(browser, local, mode, room) {
       new URL(socket.url()).pathname === room.socketPath);
     await page.goto(local.origin);
     const evidence = await page.evaluate(async baseUrl => {
-      const { RoomClient } = await import("/.local/sdk/browser/dist/index.js");
+      const { RoomClient } = await import("/@id/@randseed/game-sdk");
       const room = new RoomClient({ baseUrl });
       try {
         const snapshot = await room.connect();

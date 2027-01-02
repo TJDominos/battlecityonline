@@ -1,0 +1,13 @@
+{
+  "frontend": {
+    "assetsPath": "dist"
+  },
+  "backend": {
+    "runtime": "nodejs-24",
+    "entrypoint": ".local/room-package/room.mjs",
+    "port": 8080
+  },
+  "room": {
+    "allocationPolicy": "open"
+  }
+}
